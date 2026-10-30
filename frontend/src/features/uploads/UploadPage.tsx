@@ -328,17 +328,21 @@ export function UploadPage(): ReactNode {
 
   return (
     <PublicLayout>
-      <section className="upload-shell" aria-labelledby="upload-title">
-        <div className="upload-card">
-          <div className="auth-symbol" aria-hidden="true">
+      <div className="auth-card auth-card-wide" aria-labelledby="upload-title">
+        <div className="auth-brand">
+          <span className="brand-icon" aria-hidden="true">
             ⇧
-          </div>
-          <p className="eyebrow">Secure case intake</p>
-          <h1 id="upload-title">Crash dump intake</h1>
-          <p>
-            Your {isBatchLink ? "files are" : "file is"} sent directly to this private DumpLedger instance and
-            associated with the intended support case.
-          </p>
+          </span>
+          <span className="brand-name">DumpLedger</span>
+        </div>
+        <div className="page-pretitle">Secure case intake</div>
+        <h1 id="upload-title" className="auth-title">
+          Crash dump intake
+        </h1>
+        <p className="auth-subtitle">
+          Your {isBatchLink ? "files are" : "file is"} sent directly to this private DumpLedger instance and
+          associated with the intended support case.
+        </p>
 
           {grant === null ? (
             <Notice tone="info">
@@ -397,7 +401,7 @@ export function UploadPage(): ReactNode {
                     <p>
                       <button
                         type="button"
-                        className="button button-small"
+                        className="btn btn-outline btn-sm"
                         onClick={() => {
                           setRetry(null);
                           if (readyQuota === null) setQuotaAttempt((attempt) => attempt + 1);
@@ -486,18 +490,25 @@ export function UploadPage(): ReactNode {
                 {...(uploading ? { "aria-valuetext": `${percent}% uploaded` } : {})}
                 hidden={!uploading}
               >
-                <div className="progress-bar" style={{ width: `${percent}%` }} />
+                <svg
+                  className="progress-bar"
+                  viewBox="0 0 100 1"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <rect x="0" y="0" width={percent} height="1" />
+                </svg>
               </div>
 
               <div className="upload-actions">
                 {uploading ? (
-                  <button type="button" className="button button-secondary" onClick={cancelUpload}>
+                  <button type="button" className="btn btn-outline" onClick={cancelUpload}>
                     Cancel upload
                   </button>
                 ) : (
                   <button
                     type="button"
-                    className="button"
+                    className="btn btn-primary"
                     onClick={() => void runQueue()}
                     disabled={queuedCount === 0 || readyQuota === null}
                   >
@@ -523,8 +534,7 @@ export function UploadPage(): ReactNode {
               </ul>
             </>
           )}
-        </div>
-      </section>
+      </div>
     </PublicLayout>
   );
 }

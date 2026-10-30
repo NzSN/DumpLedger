@@ -1,6 +1,8 @@
 /**
- * EmptyState — the evidence-vault empty-state presentation. `title` is the
- * strong lead line; children carry the supporting copy.
+ * EmptyState — the Gentelella empty-state presentation
+ * (`.empty-state` / `.empty-state-icon` / `.empty-state-title` /
+ * `.empty-state-desc`). `title` is the strong lead line; children carry the
+ * supporting copy.
  */
 
 import type { ReactNode } from "react";
@@ -17,12 +19,12 @@ export function EmptyState({ title, children, icon, className }: EmptyStateProps
   return (
     <div className={classNames("empty-state", className)}>
       {icon !== undefined && (
-        <span className="empty-icon" aria-hidden="true">
+        <span className="empty-state-icon" aria-hidden="true">
           {icon}
         </span>
       )}
-      <strong>{title}</strong>
-      {children !== undefined && <p>{children}</p>}
+      <strong className="empty-state-title">{title}</strong>
+      {children !== undefined && <p className="empty-state-desc">{children}</p>}
     </div>
   );
 }

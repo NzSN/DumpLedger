@@ -98,7 +98,7 @@ function ExportRow({ bundle, onDeleted }: ExportRowProps): ReactNode {
         <StatusPill tone={presentation.tone} label={presentation.label} />
         {bundle.status === "sealed" && (
           <a
-            className="button button-secondary button-small"
+            className="btn btn-outline btn-sm"
             href={exportFileHref(bundle.exportId)}
             download
           >
@@ -108,7 +108,7 @@ function ExportRow({ bundle, onDeleted }: ExportRowProps): ReactNode {
         {bundle.status !== "running" && (
           <button
             type="button"
-            className="button button-danger button-small"
+            className="btn btn-danger btn-sm"
             onClick={() => setConfirming(true)}
             disabled={flow.pending}
           >
@@ -173,7 +173,7 @@ export function ExportPanel({ pollIntervalMs = EXPORT_LIST_POLL_INTERVAL_MS }: E
       actions={
         <button
           type="button"
-          className="button button-secondary button-small"
+          className="btn btn-outline btn-sm"
           onClick={refresh}
           disabled={busy}
         >
@@ -181,8 +181,8 @@ export function ExportPanel({ pollIntervalMs = EXPORT_LIST_POLL_INTERVAL_MS }: E
         </button>
       }
     >
-      <div className="form-stack">
-        <label className="check-field" htmlFor={includeSymbolsId}>
+      <div className="form">
+        <label className="form-check" htmlFor={includeSymbolsId}>
           <input
             id={includeSymbolsId}
             type="checkbox"
@@ -195,7 +195,7 @@ export function ExportPanel({ pollIntervalMs = EXPORT_LIST_POLL_INTERVAL_MS }: E
         <div>
           <button
             type="button"
-            className="button"
+            className="btn btn-primary"
             onClick={() => void handleCreate()}
             disabled={createFlow.pending || anyRunning}
           >

@@ -31,16 +31,15 @@ function Directory({
   readonly onCaseCreated: (c: CaseSummary) => void;
   readonly onCustomerCreated: (c: CustomerSummary) => void;
 }): ReactNode {
+  const empty = data.customers.length === 0;
   return (
-    <>
-      <Panel title="Add customer" subtitle="Names stay in metadata, never vault paths." className="panel-accent">
-        <CreateCustomerForm onCreated={onCustomerCreated} />
-      </Panel>
+    <div className="row col-8-4">
       <Panel
         title={`Customers (${data.counts.customers})`}
         subtitle="Create a case directly under its owner."
+        {...(empty ? {} : { bodyClassName: "p-0" })}
       >
-        {data.customers.length === 0 ? (
+        {empty ? (
           <EmptyState title="No customers yet" icon="◇">
             Add the organization or person supplying crash evidence.
           </EmptyState>
@@ -52,7 +51,11 @@ function Directory({
           </div>
         )}
       </Panel>
-    </>
+
+      <Panel title="Add customer" subtitle="Names stay in metadata, never vault paths.">
+        <CreateCustomerForm onCreated={onCustomerCreated} />
+      </Panel>
+    </div>
   );
 }
 
@@ -80,16 +83,11 @@ export function CustomersPage(): ReactNode {
   );
 
   return (
-    <FeaturePage
-      title="Customers"
-      subtitle="Customer directory, creation, and per-customer case intake."
-    >
+    <FeaturePage title="Customers" subtitle="Customer directory, creation, and per-customer case intake.">
       {state.status === "loading" && <LoadingState label="Loading customers…" />}
       {state.status === "error" && <ResourceError error={state.error} onRetry={reload} />}
       {state.status === "ready" && (
-        <div className="stack">
-          <Directory data={state.data} onCaseCreated={handleCaseCreated} onCustomerCreated={handleCustomerCreated} />
-        </div>
+        <Directory data={state.data} onCaseCreated={handleCaseCreated} onCustomerCreated={handleCustomerCreated} />
       )}
     </FeaturePage>
   );

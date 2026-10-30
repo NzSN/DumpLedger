@@ -1,6 +1,8 @@
 /**
- * Panel — card surface with an optional header (title, subtitle, actions) and
- * body, matching the `.panel` / `.panel-header` / `.panel-body` language.
+ * Panel — Gentelella card surface: `.card` with an optional `.card-header`
+ * (`.card-title` heading, `.card-subtitle`, `.card-options` actions) and a
+ * `.card-body`. A `bodyClassName` of `p-0` gives the flush body used by
+ * table cards (`.card-body.p-0`).
  */
 
 import type { ReactNode } from "react";
@@ -16,19 +18,19 @@ export interface PanelProps {
 }
 
 export function Panel({ title, subtitle, actions, children, className, bodyClassName }: PanelProps): ReactNode {
-  const hasHeader = title !== undefined || actions !== undefined;
+  const hasHeader = title !== undefined || subtitle !== undefined || actions !== undefined;
   return (
-    <section className={classNames("panel", className)}>
+    <section className={classNames("card", className)}>
       {hasHeader && (
-        <header className="panel-header">
+        <header className="card-header">
           <div>
-            {title !== undefined && <h2>{title}</h2>}
-            {subtitle !== undefined && <p>{subtitle}</p>}
+            {title !== undefined && <h2 className="card-title">{title}</h2>}
+            {subtitle !== undefined && <p className="card-subtitle">{subtitle}</p>}
           </div>
-          {actions !== undefined && <div className="panel-actions">{actions}</div>}
+          {actions !== undefined && <div className="card-options">{actions}</div>}
         </header>
       )}
-      {children !== undefined && <div className={classNames("panel-body", bodyClassName)}>{children}</div>}
+      {children !== undefined && <div className={classNames("card-body", bodyClassName)}>{children}</div>}
     </section>
   );
 }

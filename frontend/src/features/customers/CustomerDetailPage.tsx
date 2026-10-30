@@ -50,6 +50,8 @@ export function CustomerDetailPage(): ReactNode {
     );
   }
 
+  const cases = state.status === "ready" ? state.data.cases : null;
+
   return (
     <FeaturePage
       title={state.status === "ready" ? formatCustomerLabel(state.data.customer) : "Customer"}
@@ -67,56 +69,73 @@ export function CustomerDetailPage(): ReactNode {
       ) : state.status === "error" ? (
         <ResourceError error={state.error} onRetry={reload} />
       ) : null}
-      {state.status === "ready" && (
-        <div className="stack">
-          <Panel title="Customer" subtitle="Identity and creation metadata" className="panel-accent">
-            <div className="record-main">
-              <span className="record-title">{formatCustomerLabel(state.data.customer)}</span>
-              <div className="record-meta">
-                <span className="mono subtle-id">{state.data.customer.customerId}</span>
-                <span>
-                  Created <time dateTime={state.data.customer.createdAt}>{formatUtcDate(state.data.customer.createdAt)}</time>
-                </span>
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title="New case" subtitle="Create a case directly under this customer.">
-            <CreateCaseForm
-              customerId={state.data.customer.customerId}
-              customerName={formatCustomerLabel(state.data.customer)}
-              onCreated={handleCaseCreated}
-            />
-          </Panel>
-
+      {state.status === "ready" && cases !== null && (
+        <div className="row col-8-4">
           <Panel
-            title={`Cases (${state.data.cases.length})`}
+            title={`Cases (${cases.length})`}
             subtitle="Every intake case owned by this customer; open one for detail."
+            {...(cases.length === 0 ? {} : { bodyClassName: "p-0" })}
           >
-            {state.data.cases.length === 0 ? (
+            {cases.length === 0 ? (
               <EmptyState title="No cases yet" icon="◇">
-                Create the first case for this customer above.
+                Create the first case for this customer.
               </EmptyState>
             ) : (
-              <div className="case-list">
-                {state.data.cases.map((item) => {
-                  const presentation = caseStatusPresentation(item.status);
-                  return (
-                    <Link className="case-row" key={item.caseId} to={`/cases/${encodeURIComponent(item.caseId)}`}>
-                      <span>
-                        <span className="case-title">{item.title}</span>
-                        <span className="case-meta">
-                          <span className="mono subtle-id">{item.caseId}</span>
-                          <time dateTime={item.createdAt}>{formatUtcDate(item.createdAt)}</time>
-                        </span>
-                      </span>
-                      <StatusPill tone={presentation.tone} label={presentation.label} />
-                    </Link>
-                  );
-                })}
+              <div className="table-responsive">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Case</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cases.map((item) => {
+                      const presentation = caseStatusPresentation(item.status);
+                      return (
+                        <tr key={item.caseId}>
+                          <td>
+                            <Link className="cell-strong" to={`/cases/${encodeURIComponent(item.caseId)}`}>
+                              {item.title}
+                            </Link>
+                            <div className="cell-mono subtle-id">{item.caseId}</div>
+                          </td>
+                          <td>
+                            <StatusPill tone={presentation.tone} label={presentation.label} />
+                          </td>
+                          <td>
+                            <time dateTime={item.createdAt}>{formatUtcDate(item.createdAt)}</time>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </Panel>
+
+          <div className="row col-1">
+            <Panel title="Customer" subtitle="Identity and creation metadata">
+              <div className="cell-strong">{formatCustomerLabel(state.data.customer)}</div>
+              <div className="cell-mono subtle-id">{state.data.customer.customerId}</div>
+              <div className="cell-mono">
+                Created{" "}
+                <time dateTime={state.data.customer.createdAt}>
+                  {formatUtcDate(state.data.customer.createdAt)}
+                </time>
+              </div>
+            </Panel>
+
+            <Panel title="New case" subtitle="Create a case directly under this customer.">
+              <CreateCaseForm
+                customerId={state.data.customer.customerId}
+                customerName={formatCustomerLabel(state.data.customer)}
+                onCreated={handleCaseCreated}
+              />
+            </Panel>
+          </div>
         </div>
       )}
     </FeaturePage>

@@ -95,7 +95,7 @@ export function SymbolCoverageList({
         <div>
           <button
             type="button"
-            className="button button-secondary button-small"
+            className="btn btn-outline btn-sm"
             onClick={() => setShowSystem((current) => !current)}
           >
             {systemModulesToggleLabel(systemEntries.length, showSystem)}

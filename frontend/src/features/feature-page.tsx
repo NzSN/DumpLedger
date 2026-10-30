@@ -1,5 +1,8 @@
 /**
- * Feature-scoped page chrome (design section 8.4).
+ * Feature-scoped page chrome (design section 8.4) in the Gentelella page
+ * header vocabulary: `.page-header` > `.page-header-row` with
+ * `.page-pretitle`, `h1.page-title`, an optional `.page-subtitle`, and
+ * `.page-actions`.
  *
  * Feature pages keep their real screen heading rendered in every async state
  * (loading, error, ready) so the shell, routing, and session tests that rely
@@ -30,17 +33,19 @@ export interface FeaturePageProps {
 export function FeaturePage({ title, subtitle, eyebrow, actions, children }: FeaturePageProps): ReactNode {
   const titleId = useId();
   return (
-    <section className="placeholder-page" aria-labelledby={titleId}>
-      <header className="page-heading">
-        <div>
-          {eyebrow !== undefined && <p className="eyebrow">{eyebrow}</p>}
-          <h1 id={titleId} className="screen-title">
-            {title}
-          </h1>
-          {subtitle !== undefined && <p>{subtitle}</p>}
+    <section aria-labelledby={titleId}>
+      <div className="page-header">
+        <div className="page-header-row">
+          <div>
+            {eyebrow !== undefined && <div className="page-pretitle">{eyebrow}</div>}
+            <h1 id={titleId} className="page-title">
+              {title}
+            </h1>
+            {subtitle !== undefined && <p className="page-subtitle">{subtitle}</p>}
+          </div>
+          {actions !== undefined && <div className="page-actions">{actions}</div>}
         </div>
-        {actions !== undefined && <div className="heading-actions">{actions}</div>}
-      </header>
+      </div>
       {children}
     </section>
   );
@@ -49,7 +54,7 @@ export function FeaturePage({ title, subtitle, eyebrow, actions, children }: Fea
 /** Inline loading message with polite live-region semantics. */
 export function LoadingState({ label = "Loading…" }: { readonly label?: string }): ReactNode {
   return (
-    <p role="status" className="screen-subtitle">
+    <p role="status" className="page-loading">
       {label}
     </p>
   );
@@ -74,7 +79,7 @@ export function ResourceError({ error, onRetry }: ResourceErrorProps): ReactNode
         <p>{errorText(error)}</p>
         {retryable && onRetry !== undefined && (
           <p>
-            <button type="button" className="button button-small" onClick={onRetry}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>
               Try again
             </button>
           </p>

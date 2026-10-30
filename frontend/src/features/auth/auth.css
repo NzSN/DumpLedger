@@ -1,0 +1,13 @@
+/* ---------------------------------------------------------------------------
+ * Login feature-scoped additions. The auth card chrome comes from the
+ * vendored Gentelella layer and frontend/src/styles/app.css; only the inline
+ * footnote icon alignment lives here (the production CSP forbids inline
+ * styles, and the rest of the UI uses inline SVG rather than emoji glyphs).
+ * ------------------------------------------------------------------------- */
+
+.auth-footer-icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin-inline-end: 4px;
+}

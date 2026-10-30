@@ -121,10 +121,12 @@ describe("Cases search operator page", () => {
     await user.type(input, "renderer");
     await user.click(screen.getByRole("button", { name: "Search" }));
 
-    // The filtered page replaced the previous rows and shows the match heading.
+    // The filtered page replaced the previous rows and shows the match heading
+    // (the Results subtitle now carries the bounded loaded-count as well).
     await waitFor(() => {
-      expect(screen.getByText('Matches for “renderer”.')).toBeTruthy();
+      expect(screen.getByText(/Matches for “renderer”/)).toBeTruthy();
     });
+    expect(screen.getByText(/Matches for “renderer” — 1 loaded\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Renderer crash on startup/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /GPU driver reset/ })).toBeNull();
     expect(fake.queryCalls.some((call) => call.path === "/api/v1/cases?query=renderer")).toBe(true);

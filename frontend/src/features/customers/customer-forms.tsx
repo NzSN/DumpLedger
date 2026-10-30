@@ -5,6 +5,9 @@
  * responses; a created entity is surfaced in a focus-moved success summary and
  * reported to the parent (`onCreated`) so the page can refetch authoritative
  * state. Failures show the stable server message and move focus to it.
+ *
+ * Controls use the Gentelella forms vocabulary
+ * (`.form-group` / `.form-control` / `.form-actions`).
  */
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";
@@ -81,22 +84,19 @@ export function CreateCustomerForm({ onCreated }: CreateCustomerFormProps): Reac
   }
 
   return (
-    <form className="form-stack" onSubmit={(event) => void handleSubmit(event)} noValidate>
+    <form onSubmit={(event) => void handleSubmit(event)} noValidate>
       <MutationErrorSummary error={flow.error} fallback="The customer could not be added." />
       <MutationSuccessSummary active={flow.result !== null}>
         <p>
           Added customer <strong>{flow.result?.displayName ?? ""}</strong>.
         </p>
       </MutationSuccessSummary>
-      <FormField
-        id={nameId}
-        label="Display name"
-        {...(fieldError === undefined ? {} : { error: fieldError })}
-      >
+      <FormField id={nameId} label="Display name" {...(fieldError === undefined ? {} : { error: fieldError })}>
         {({ describedBy }) => (
           <input
             id={nameId}
             name="displayName"
+            className="form-control"
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
             placeholder="Acme Support"
@@ -108,17 +108,19 @@ export function CreateCustomerForm({ onCreated }: CreateCustomerFormProps): Reac
           />
         )}
       </FormField>
-      <button type="submit" className="button" disabled={flow.pending}>
-        {flow.pending ? "Adding…" : "Add customer"}
-      </button>
-      <button
-        type="button"
-        className="button button-secondary"
-        onClick={() => void handleGenerate()}
-        disabled={flow.pending}
-      >
-        {flow.pending ? "Generating…" : "Generate customer"}
-      </button>
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary" disabled={flow.pending}>
+          {flow.pending ? "Adding…" : "Add customer"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={() => void handleGenerate()}
+          disabled={flow.pending}
+        >
+          {flow.pending ? "Generating…" : "Generate customer"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -158,7 +160,7 @@ export function CreateCaseForm({ customerId, customerName, onCreated }: CreateCa
   }
 
   return (
-    <form className="inline-create" onSubmit={(event) => void handleSubmit(event)} noValidate>
+    <form onSubmit={(event) => void handleSubmit(event)} noValidate>
       <MutationErrorSummary error={flow.error} fallback="The case could not be created." />
       <MutationSuccessSummary active={flow.result !== null}>
         <p>
@@ -174,6 +176,7 @@ export function CreateCaseForm({ customerId, customerName, onCreated }: CreateCa
             <input
               id={titleId}
               name="title"
+              className="form-control"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Renderer crash on startup"
@@ -182,7 +185,7 @@ export function CreateCaseForm({ customerId, customerName, onCreated }: CreateCa
               aria-describedby={describedBy}
               required
             />
-            <button type="submit" className="button button-secondary button-small" disabled={flow.pending}>
+            <button type="submit" className="btn btn-outline btn-sm" disabled={flow.pending}>
               {flow.pending ? "Creating…" : "Create"}
             </button>
           </span>

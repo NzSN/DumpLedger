@@ -6,6 +6,10 @@
  * the session is absent the guard redirects to /login with a safe relative
  * return path; when the server cannot be reached the guard shows a retryable
  * error instead of silently bouncing the operator to the login form.
+ *
+ * Both standalone screens use the Gentelella error-page vocabulary and the
+ * shared button classes, so the terminal states match the rest of the admin
+ * surface without rendering an authenticated shell.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -17,8 +21,11 @@ import { Notice } from "../shared/components/notice";
 
 function SessionCheckingScreen(): ReactNode {
   return (
-    <div className="checking-screen" role="status">
-      <p>Restoring session…</p>
+    <div className="error-page" role="status">
+      <div className="error-content">
+        <span className="spinner spinner-lg" aria-hidden="true" />
+        <p className="error-message">Restoring session…</p>
+      </div>
     </div>
   );
 }
@@ -30,19 +37,19 @@ export interface SessionRestoreErrorProps {
 
 function SessionRestoreError({ message, onRetry }: SessionRestoreErrorProps): ReactNode {
   return (
-    <div className="page-frame">
-      <section className="screen-status" aria-labelledby="session-error-title">
-        <h1 id="session-error-title" className="screen-title">
+    <div className="error-page">
+      <section className="error-content" aria-labelledby="session-error-title">
+        <h1 id="session-error-title" className="error-title page-title">
           Cannot restore your session
         </h1>
         <Notice tone="error" role="alert">
           <p>{message}</p>
         </Notice>
-        <p>
-          <button type="button" className="button" onClick={onRetry}>
+        <div className="error-actions">
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
             Try again
           </button>
-        </p>
+        </div>
       </section>
     </div>
   );

@@ -1,7 +1,12 @@
 /**
- * Keyboard navigation tests (design section 8.4 acceptance): the primary nav,
- * sign-out, and skip link are reachable in tab order, and login completes
- * from the keyboard alone.
+ * Keyboard navigation tests (design section 8.4 acceptance): the Gentelella
+ * shell's skip link, sidebar navigation, topbar controls, and sign-out are
+ * reachable in DOM order, and login completes from the keyboard alone.
+ *
+ * The expected order is derived from the rendered shell (and cross-checked in
+ * a real browser by the verifier screenshot harness): skip link, sidebar brand,
+ * the six grouped sidebar links, the topbar sidebar toggle, the Theme select,
+ * then Sign out — before any page-content links.
  */
 
 import { describe, expect, it } from "vitest";
@@ -11,7 +16,7 @@ import { FakeHttpClient } from "./fake-http-client";
 import { renderWeb } from "./render";
 
 describe("keyboard navigation", () => {
-  it("reaches skip link, brand, nav links, and sign out in tab order", async () => {
+  it("reaches skip link, brand, sidebar links, toggle, theme, and sign out in tab order", async () => {
     const fake = new FakeHttpClient();
     fake.preAuthenticate();
     const user = userEvent.setup();
@@ -30,33 +35,48 @@ describe("keyboard navigation", () => {
       if (label.length > 0) order.push(label);
     };
 
-    // Skip link is the first focusable element.
+    // Skip link is the first focusable element in the operator shell.
     await user.tab();
     capture();
     expect(order[0]).toBe("Skip to content");
 
-    // Brand link, then the primary nav links, the theme control, then sign out.
+    // Brand link, then the grouped sidebar links in shell order.
     await user.tab();
     capture();
     expect(order[1]).toContain("DumpLedger");
     await user.tab();
     capture();
-    expect(order[2]).toBe("Cases");
+    expect(order[2]).toBe("Overview");
     await user.tab();
     capture();
     expect(order[3]).toBe("Customers");
     await user.tab();
     capture();
-    expect(order[4]).toBe("Operations");
+    expect(order[4]).toBe("Cases");
     await user.tab();
     capture();
-    expect(order[5]).toBe("Symbols");
+    expect(order[5]).toBe("Dumps");
     await user.tab();
     capture();
-    expect(order[6]).toBe("Theme");
+    expect(order[6]).toBe("Operations");
     await user.tab();
     capture();
-    expect(order[7]).toBe("Sign out");
+    expect(order[7]).toBe("Symbols");
+
+    // The topbar toggle (desktop label in jsdom: no matchMedia → desktop),
+    // then the native Theme select, then Sign out.
+    await user.tab();
+    capture();
+    expect(order[8]).toBe("Collapse sidebar");
+    await user.tab();
+    capture();
+    expect(order[9]).toBe("Theme");
+    await user.tab();
+    capture();
+    expect(order[10]).toBe("Sign out");
+
+    // The whole shell — skip link through Sign out — is reachable before the
+    // page content; the shell test file covers the landmarks themselves.
   });
 
   it("signs in entirely from the keyboard (auto-focused field, Enter submits)", async () => {

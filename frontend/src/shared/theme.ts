@@ -1,8 +1,9 @@
 /**
  * Theme model (docs/product-design.md, "Theming").
  *
- * Every colour the interface paints resolves through the tokens in
- * frontend/src/styles/tokens.css; this module is the only writer of the
+ * Every colour the interface paints resolves through the Gentelella design
+ * tokens that frontend/src/styles/app.css maps onto (`[data-theme="dark"]` in
+ * the vendored gentelella.css); this module is the only writer of the
  * `data-theme` attribute those tokens key off. `initTheme` runs from main.tsx
  * before React's first render, so the first painted frame is already in the
  * resolved theme. That ordering is also why the boot step lives in the module
@@ -65,7 +66,7 @@ export function resolveTheme(preference: ThemePreference, system: ThemeName): Th
 export function applyTheme(theme: ThemeName, root: HTMLElement = document.documentElement): void {
   root.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta !== null) meta.setAttribute("content", theme === "light" ? "#f4f7fb" : "#07111f");
+  if (meta !== null) meta.setAttribute("content", theme === "light" ? "#f5f7fb" : "#0f1623");
 }
 
 /** Boot step: resolve the preference and paint it before React renders. */

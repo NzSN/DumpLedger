@@ -8,6 +8,8 @@
  * the next cursor page. Requests are abortable on route change or when a newer
  * search supersedes an in-flight one, and an older response can never replace
  * a newer page's rows.
+ *
+ * Presentation follows the Gentelella page header + card/table vocabulary.
  */
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -135,7 +137,7 @@ export function useCaseSearch(): CaseSearchControls {
   };
 }
 
-function CaseList({ cases }: { readonly cases: readonly CaseSummary[] }): ReactNode {
+function CaseResults({ cases }: { readonly cases: readonly CaseSummary[] }): ReactNode {
   if (cases.length === 0) {
     return (
       <EmptyState title="No matching cases" icon="◇">
@@ -144,22 +146,39 @@ function CaseList({ cases }: { readonly cases: readonly CaseSummary[] }): ReactN
     );
   }
   return (
-    <div className="case-list">
-      {cases.map((item) => {
-        const presentation = caseStatusPresentation(item.status);
-        return (
-          <Link className="case-row" key={item.caseId} to={`/cases/${encodeURIComponent(item.caseId)}`}>
-            <span>
-              <span className="case-title">{item.title}</span>
-              <span className="case-meta">
-                <span className="mono subtle-id">{item.caseId}</span>
-                <time dateTime={item.createdAt}>{formatUtcDate(item.createdAt)}</time>
-              </span>
-            </span>
-            <StatusPill tone={presentation.tone} label={presentation.label} />
-          </Link>
-        );
-      })}
+    <div className="table-responsive">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Case</th>
+            <th>Customer</th>
+            <th>Created</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cases.map((item) => {
+            const presentation = caseStatusPresentation(item.status);
+            return (
+              <tr key={item.caseId}>
+                <td>
+                  <Link className="cell-strong" to={`/cases/${encodeURIComponent(item.caseId)}`}>
+                    {item.title}
+                  </Link>
+                  <div className="cell-mono subtle-id">{item.caseId}</div>
+                </td>
+                <td className="cell-mono">{item.customerId}</td>
+                <td>
+                  <time dateTime={item.createdAt}>{formatUtcDate(item.createdAt)}</time>
+                </td>
+                <td>
+                  <StatusPill tone={presentation.tone} label={presentation.label} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -179,13 +198,13 @@ export function CasesPage(): ReactNode {
       title="Cases"
       subtitle="Bounded search across every case, with server-side pagination."
       actions={
-        <Link className="button button-secondary button-small" to="/">
+        <Link className="btn btn-outline btn-sm" to="/">
           Back to dashboard
         </Link>
       }
     >
       <Panel title="Search cases" subtitle="Filter by title or customer identity.">
-        <form className="inline-create" onSubmit={handleSubmit} role="search">
+        <form onSubmit={handleSubmit} role="search">
           <FormField id={searchQueryId} label="Search query">
             {({ describedBy }) => (
               <span className="inline-field">
@@ -193,13 +212,14 @@ export function CasesPage(): ReactNode {
                   id={searchQueryId}
                   type="search"
                   name="query"
+                  className="form-control"
                   value={inputValue}
                   onChange={(event) => setInputValue(event.target.value)}
                   placeholder="Search titles and customers"
                   maxLength={200}
                   aria-describedby={describedBy}
                 />
-                <button type="submit" className="button button-secondary">
+                <button type="submit" className="btn btn-primary">
                   Search
                 </button>
               </span>
@@ -213,22 +233,26 @@ export function CasesPage(): ReactNode {
       {state.status === "ready" && (
         <Panel
           title="Results"
-          subtitle={query.length > 0 ? `Matches for “${query}”.` : "Latest cases first."}
-          actions={<span className="panel-count">{state.cases.length}</span>}
-        >
-          <CaseList cases={state.cases} />
-          {state.nextCursor !== undefined && (
-            <div className="panel-body">
+          subtitle={
+            query.length > 0
+              ? `Matches for “${query}” — ${state.cases.length} loaded.`
+              : `Latest cases first — ${state.cases.length} loaded.`
+          }
+          {...(state.cases.length === 0 ? {} : { bodyClassName: "p-0" })}
+          actions={
+            state.nextCursor !== undefined ? (
               <button
                 type="button"
-                className="button button-secondary"
+                className="btn btn-outline btn-sm"
                 onClick={loadMore}
                 disabled={loadingMore}
               >
                 {loadingMore ? "Loading more…" : "Load more"}
               </button>
-            </div>
-          )}
+            ) : undefined
+          }
+        >
+          <CaseResults cases={state.cases} />
         </Panel>
       )}
     </FeaturePage>

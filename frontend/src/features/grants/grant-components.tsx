@@ -109,9 +109,9 @@ export function ShareLinkCard({ uploadPath }: ShareLinkCardProps): ReactNode {
         value={url}
         aria-label="Shareable upload URL"
         onFocus={(event) => event.currentTarget.select()}
-        className="mono"
+        className="form-control mono"
       />
-      <button type="button" className={copied ? "button button-small is-copied" : "button button-small"} onClick={() => void handleCopy()}>
+      <button type="button" className={copied ? "btn btn-outline btn-sm is-copied" : "btn btn-outline btn-sm"} onClick={() => void handleCopy()}>
         {copied ? "Copied" : "Copy"}
       </button>
     </div>
@@ -185,7 +185,7 @@ export function CreateGrantForm({ caseId, onCreated }: CreateGrantFormProps): Re
   }
 
   return (
-    <form className="form-stack" onSubmit={(event) => void handleSubmit(event)} noValidate>
+    <form onSubmit={(event) => void handleSubmit(event)} noValidate>
       <MutationErrorSummary error={flow.error} fallback="The upload link could not be created." />
       {flow.result !== null && (
         <MutationSuccessSummary active={true}>
@@ -199,10 +199,11 @@ export function CreateGrantForm({ caseId, onCreated }: CreateGrantFormProps): Re
       {flow.result !== null && <ShareLinkCard uploadPath={flow.result.uploadPath} />}
       <FormField id={hoursId} label="Valid for" {...(hoursError === undefined ? {} : { error: hoursError })}>
         {({ describedBy }) => (
-          <span className="inline-suffix">
+          <span className="input-affix">
             <input
               id={hoursId}
               name="validForHours"
+              className="form-control"
               type="number"
               inputMode="numeric"
               min={1}
@@ -214,7 +215,7 @@ export function CreateGrantForm({ caseId, onCreated }: CreateGrantFormProps): Re
               aria-describedby={describedBy}
               required
             />
-            <span>hours</span>
+            <span className="affix">hours</span>
           </span>
         )}
       </FormField>
@@ -228,6 +229,7 @@ export function CreateGrantForm({ caseId, onCreated }: CreateGrantFormProps): Re
           <input
             id={bytesId}
             name="maxBytes"
+            className="form-control"
             type="text"
             inputMode="numeric"
             value={bytesText}
@@ -244,6 +246,7 @@ export function CreateGrantForm({ caseId, onCreated }: CreateGrantFormProps): Re
           <select
             id={linkTypeId}
             name="linkType"
+            className="form-control"
             value={linkType}
             onChange={(event) => {
               setLinkType(event.target.value as "one-time" | "batch");
@@ -268,6 +271,7 @@ export function CreateGrantForm({ caseId, onCreated }: CreateGrantFormProps): Re
             <input
               id={uploadsId}
               name="maxUploads"
+              className="form-control"
               type="number"
               inputMode="numeric"
               min={2}
@@ -282,7 +286,7 @@ export function CreateGrantForm({ caseId, onCreated }: CreateGrantFormProps): Re
           )}
         </FormField>
       )}
-      <button type="submit" className="button" disabled={pending}>
+      <button type="submit" className="btn btn-primary" disabled={pending}>
         {pending ? "Generating…" : "Generate secure link"}
       </button>
     </form>
@@ -335,7 +339,7 @@ export function GrantRow({ grant, onRevoked }: GrantRowProps): ReactNode {
         {grant.state === "issued" && (
           <button
             type="button"
-            className="button button-danger button-small"
+            className="btn btn-danger btn-sm"
             onClick={() => setConfirming(true)}
             disabled={flow.pending}
           >

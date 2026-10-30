@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------------------
  * Feature-scoped additions for the public uploader (T6). These are the only
- * T6-owned CSS rules; everything else reuses the migrated tokens/classes in
- * frontend/src/styles/ (tokens.css, app.css, responsive.css).
+ * T6-owned CSS rules; everything else reuses the vendored Gentelella layer and
+ * the migrated app classes in frontend/src/styles/ (gentelella.css, app.css,
+ * responsive.css).
  *
  * The native <input type="file"> is hidden with an sr-only pattern while it
  * stays in the DOM: the visible drop-zone <button> (a native button, so it

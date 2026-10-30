@@ -2,6 +2,10 @@
  * NotFoundPage — branded view for unknown browser routes (design section 6).
  * It is a public route and never triggers the authenticated session
  * bootstrap.
+ *
+ * Rendered inside PublicLayout's centered `.auth-page`; the body uses the
+ * Gentelella page-not-found vocabulary (`error-content` / `error-code` /
+ * `error-title` / `error-message` / `error-actions`).
  */
 
 import type { ReactNode } from "react";
@@ -11,17 +15,20 @@ import { PublicLayout } from "./layouts";
 export function NotFoundPage(): ReactNode {
   return (
     <PublicLayout>
-      <section className="screen-status" aria-labelledby="not-found-title">
-        <h1 id="not-found-title" className="screen-title">
+      <div className="error-content" aria-labelledby="not-found-title">
+        <div className="error-code" aria-hidden="true">
+          404
+        </div>
+        <h1 id="not-found-title" className="error-title page-title">
           Page not found
         </h1>
-        <p>The address you opened does not match a DumpLedger page.</p>
-        <p>
-          <Link className="button button-secondary" to="/">
+        <p className="error-message">The address you opened does not match a DumpLedger page.</p>
+        <div className="error-actions">
+          <Link className="btn btn-primary" to="/">
             Go to the operator sign in
           </Link>
-        </p>
-      </section>
+        </div>
+      </div>
     </PublicLayout>
   );
 }

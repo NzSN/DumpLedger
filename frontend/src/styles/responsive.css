@@ -1,4 +1,16 @@
-/* Migrated from src/http/views/app.css.ts (read-only reference). */
+/* ============================================================================
+ * DumpLedger responsive layer (imported after gentelella.css and app.css).
+ *
+ * Gentelella's own _layout.scss already handles the shell at 1100/1200/920/768
+ * (sidebar rail + mobile drawer, grid collapse, topbar breadcrumb hiding), so
+ * this file only carries the *app* breakpoints: legacy component grids, public
+ * auth chrome, and the page-footer bleed inside .page-wrapper.
+ * ========================================================================== */
+
+@media (max-width: 1100px) {
+  .layout-grid { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 860px) {
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -6,13 +18,26 @@
   .page-frame { padding-top: 3rem; }
 }
 
+@media (max-width: 768px) {
+  /* Keep margin-top:auto from app.css so the sticky footer still works. */
+  .page-wrapper > .footer { margin-inline: -12px; margin-bottom: -12px; }
+  .header-error { margin: 8px 12px 0; }
+  .auth-topbar { padding: 12px; }
+  .public-page .auth-page { padding: 24px 12px; }
+  .theme-select { max-width: 100px; }
+}
+
 @media (max-width: 600px) {
-  .topbar { width: min(100% - 24px, 1280px); min-height: 68px; }
-  .page-frame, .page-frame-wide { width: min(100% - 24px, 1280px); padding: 2.4rem 0 4rem; }
+  .public-page .topbar { width: min(100% - 24px, 1280px); min-height: 68px; }
+  .page-frame, .page-frame-wide {
+    width: min(100% - 24px, 1280px);
+    padding: 2.4rem 0 4rem;
+  }
   .brand-copy small { display: none; }
-  .public-page .trust-chip { display: none; }
+  .auth-topbar .trust-chip { display: none; }
   .primary-nav > a { display: none; }
   .page-heading { align-items: flex-start; flex-direction: column; }
+  .page-heading h1, .hero-title { font-size: clamp(1.7rem, 8vw, 2.4rem); }
   .metric-grid { grid-template-columns: 1fr 1fr; gap: .55rem; }
   .metric { min-height: 90px; padding: .8rem; }
   .metric-value { font-size: 1.45rem; }
@@ -21,12 +46,20 @@
   .record-actions { justify-content: flex-start; }
   .copy-row, .upload-actions, .inline-field { align-items: stretch; flex-direction: column; }
   .metric-grid-three { grid-template-columns: 1fr; }
-  .auth-card, .upload-card, .success-card { padding: 1.2rem; border-radius: 18px; }
+  .auth-card, .upload-card, .success-card { padding: 1.2rem; border-radius: var(--radius-lg); }
   .drop-zone { min-height: 190px; padding: 1.1rem .85rem; }
   .notice { padding: .85rem; }
   .site-footer { width: calc(100% - 24px); flex-direction: column; }
+  .footer { flex-direction: column; gap: 4px; }
+  /* The topbar keeps the toggle, theme select, and sign out reachable on a
+     phone; Gentelella already hides the breadcrumb at this width. */
+  .topbar-right { gap: 2px; }
+  .topbar-right .nav-signout { padding-inline: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
 }

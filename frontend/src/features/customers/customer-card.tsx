@@ -2,6 +2,9 @@
  * CustomerCard — one individual customer widget: the display name links to the
  * customer's individual panel, and the per-customer case intake form rides
  * below. Used by the customer directory (the only place customer widgets live).
+ *
+ * `.customer-card` is a stable test hook (directory tests scope queries to the
+ * nearest card); the interior follows the Gentelella cell vocabulary.
  */
 
 import type { ReactNode } from "react";
@@ -20,10 +23,10 @@ export function CustomerCard({ customer, onCaseCreated }: CustomerCardProps): Re
     <section className="customer-card">
       <div>
         {/* Each customer widget switches to its individual panel. */}
-        <Link className="customer-name" to={`/customers/${encodeURIComponent(customer.customerId)}`}>
+        <Link className="cell-strong" to={`/customers/${encodeURIComponent(customer.customerId)}`}>
           {formatCustomerLabel(customer)}
         </Link>
-        <div className="mono subtle-id">{customer.customerId}</div>
+        <div className="cell-mono subtle-id">{customer.customerId}</div>
       </div>
       <CreateCaseForm
         customerId={customer.customerId}

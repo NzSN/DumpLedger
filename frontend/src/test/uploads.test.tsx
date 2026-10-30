@@ -282,8 +282,12 @@ describe("upload progress", () => {
     fake.progress(0.42);
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("42");
     expect(screen.getByText("Uploading… 42%")).toBeTruthy();
-    const bar = screen.getByRole("progressbar").querySelector(".progress-bar") as HTMLElement | null;
-    expect(bar?.style.width).toBe("42%");
+    // The fill is an SVG rect sized with a presentation attribute, never an
+    // inline style: the production CSP allows `style-src 'self'` only.
+    const bar = screen.getByRole("progressbar").querySelector(".progress-bar");
+    expect(bar?.tagName.toLowerCase()).toBe("svg");
+    expect(bar?.getAttribute("style")).toBeNull();
+    expect(bar?.querySelector("rect")?.getAttribute("width")).toBe("42");
 
     fake.progress(1);
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");

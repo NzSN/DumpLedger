@@ -264,7 +264,9 @@ export function SymbolIngestQueue({ api, onIngested }: SymbolIngestQueueProps): 
           aria-valuenow={percent}
           aria-valuetext={`${percent}% ingested`}
         >
-          <div className="progress-bar" style={{ width: `${percent}%` }} />
+          <svg className="progress-bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+            <rect x="0" y="0" width={percent} height="1" />
+          </svg>
         </div>
       )}
 

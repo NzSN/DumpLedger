@@ -19,7 +19,7 @@ export interface TransferSectionProps {
 export function TransferSection(props: TransferSectionProps): ReactNode {
   return (
     <section aria-label="Export / Import">
-      <div className="layout-grid">
+      <div className="row col-8-4">
         <ExportPanel
           {...(props.exportPollIntervalMs === undefined
             ? {}

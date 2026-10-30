@@ -1,7 +1,7 @@
 /**
  * DumpDetailPage — evidence facts, lifecycle, coverage, retention, and
  * activity for one dump (design section 7.7), migrated from the legacy HTML
- * dump oracle.
+ * dump oracle and laid out with the Gentelella card/table vocabulary.
  *
  *   - The screen heading stays "Dump detail" with the dump identifier always
  *     visible so deep links and async states keep a stable landmark.
@@ -91,7 +91,7 @@ export function RetentionForm({
   }
 
   return (
-    <form className="form-stack" onSubmit={(event) => void handleSubmit(event)} noValidate>
+    <form onSubmit={(event) => void handleSubmit(event)} noValidate>
       <MutationErrorSummary error={flow.error} fallback="Retention could not be updated." />
       {flow.result !== null && (
         <MutationSuccessSummary active={true}>
@@ -108,12 +108,13 @@ export function RetentionForm({
         {...(fieldError === undefined ? {} : { error: fieldError })}
       >
         {({ describedBy }) => (
-          <span className="inline-suffix">
+          <span className="input-affix">
             <input
               id={daysId}
               name="days"
               type="number"
               inputMode="numeric"
+              className="form-control"
               min={1}
               max={MAX_RETENTION_DAYS}
               value={daysText}
@@ -123,11 +124,11 @@ export function RetentionForm({
               aria-describedby={describedBy}
               required
             />
-            <span>days</span>
+            <span className="affix">days</span>
           </span>
         )}
       </FormField>
-      <button type="submit" className="button button-secondary" disabled={flow.pending}>
+      <button type="submit" className="btn btn-primary" disabled={flow.pending}>
         {flow.pending ? "Updating…" : "Update retention"}
       </button>
     </form>
@@ -138,52 +139,56 @@ function FactGrid({ detail }: { readonly detail: DumpDetailResponse }): ReactNod
   const phase = dumpPhasePresentation(detail.phase);
   const validation = validationStatePresentation(detail.validation);
   return (
-    <dl className="detail-grid">
-      <div className="detail">
-        <dt>Lifecycle phase</dt>
-        <dd>
-          <StatusPill tone={phase.tone} label={phase.label} />
-        </dd>
-      </div>
-      <div className="detail">
-        <dt>Validation</dt>
-        <dd>
-          <StatusPill tone={validation.tone} label={validation.label} />
-        </dd>
-      </div>
-      <div className="detail">
-        <dt>Memory coverage</dt>
-        <dd>{coverageKindLabel(detail.coverage)}</dd>
-      </div>
-      <div className="detail">
-        <dt>Stored size</dt>
-        <dd>{formatBytes(detail.byteSize)}</dd>
-      </div>
-      <div className="detail">
-        <dt>Original name</dt>
-        <dd>{detail.originalName}</dd>
-      </div>
-      <div className="detail">
-        <dt>Received at</dt>
-        <dd>
-          <time dateTime={detail.receivedAt}>{formatUtcTimestamp(detail.receivedAt)}</time>
-        </dd>
-      </div>
-      <div className="detail">
-        <dt>Purge at</dt>
-        <dd>{detail.purgeAt === null ? "Not scheduled" : formatUtcTimestamp(detail.purgeAt)}</dd>
-      </div>
-      <div className="detail">
-        <dt>SHA-256</dt>
-        <dd>{detail.sha256 === null ? "Not recorded" : <code className="mono">{detail.sha256}</code>}</dd>
-      </div>
-      {detail.inspectionError !== null && (
-        <div className="detail">
-          <dt>Inspection error</dt>
-          <dd>{detail.inspectionError}</dd>
-        </div>
-      )}
-    </dl>
+    <div className="table-responsive">
+      <table className="table">
+        <tbody>
+          <tr>
+            <td className="cell-strong">Lifecycle phase</td>
+            <td>
+              <StatusPill tone={phase.tone} label={phase.label} />
+            </td>
+          </tr>
+          <tr>
+            <td className="cell-strong">Validation</td>
+            <td>
+              <StatusPill tone={validation.tone} label={validation.label} />
+            </td>
+          </tr>
+          <tr>
+            <td className="cell-strong">Memory coverage</td>
+            <td>{coverageKindLabel(detail.coverage)}</td>
+          </tr>
+          <tr>
+            <td className="cell-strong">Stored size</td>
+            <td>{formatBytes(detail.byteSize)}</td>
+          </tr>
+          <tr>
+            <td className="cell-strong">Original name</td>
+            <td>{detail.originalName}</td>
+          </tr>
+          <tr>
+            <td className="cell-strong">Received at</td>
+            <td>
+              <time dateTime={detail.receivedAt}>{formatUtcTimestamp(detail.receivedAt)}</time>
+            </td>
+          </tr>
+          <tr>
+            <td className="cell-strong">Purge at</td>
+            <td>{detail.purgeAt === null ? "Not scheduled" : formatUtcTimestamp(detail.purgeAt)}</td>
+          </tr>
+          <tr>
+            <td className="cell-strong">SHA-256</td>
+            <td>{detail.sha256 === null ? "Not recorded" : <code className="mono">{detail.sha256}</code>}</td>
+          </tr>
+          {detail.inspectionError !== null && (
+            <tr>
+              <td className="cell-strong">Inspection error</td>
+              <td>{detail.inspectionError}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -212,7 +217,7 @@ export function DumpDetailPage(): ReactNode {
       actions={
         state.status === "ready" && state.data.downloadable ? (
           <a
-            className="button"
+            className="btn btn-primary"
             href={`/api/v1/dumps/${encodeURIComponent(dumpId)}/content`}
             download={`${dumpId}.dmp`}
           >
@@ -245,9 +250,9 @@ function DumpDetailReady({
         <span>/</span>
         <span>Dump</span>
       </nav>
-      <div className="layout-grid">
-        <div className="stack">
-          <Panel title="Artifact details" subtitle="Facts recorded from the immutable original.">
+      <div className="row col-8-4">
+        <div className="row col-1">
+          <Panel title="Artifact details" subtitle="Facts recorded from the immutable original." bodyClassName="p-0">
             <FactGrid detail={detail} />
           </Panel>
           <Panel
@@ -260,8 +265,8 @@ function DumpDetailReady({
             <ActivityTimeline items={detail.activity} />
           </Panel>
         </div>
-        <aside className="stack">
-          <Panel title="Retention" subtitle="Control when active bytes are purged." className="panel-accent">
+        <div className="row col-1">
+          <Panel title="Retention" subtitle="Control when active bytes are purged.">
             {retentionAllowed ? (
               <RetentionForm dumpId={detail.dumpId} onChanged={onReload} />
             ) : (
@@ -270,16 +275,13 @@ function DumpDetailReady({
               </Notice>
             )}
           </Panel>
-          <Panel>
-            <div className="panel-body">
-              <p className="eyebrow">Integrity note</p>
-              <p className="side-copy">
-                A displayed hash identifies the received original; it does not authenticate who created the
-                process memory.
-              </p>
-            </div>
+          <Panel title="Integrity note" subtitle="What a recorded hash does and does not prove.">
+            <p className="side-copy">
+              A displayed hash identifies the received original; it does not authenticate who created the
+              process memory.
+            </p>
           </Panel>
-        </aside>
+        </div>
       </div>
     </>
   );

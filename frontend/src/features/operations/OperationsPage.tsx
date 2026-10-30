@@ -1,6 +1,7 @@
 /**
  * OperationsPage — runtime health and bounded job state (design section 7.7),
- * migrated from the legacy HTML operations oracle.
+ * migrated from the legacy HTML operations oracle and laid out with the
+ * Gentelella dashboard vocabulary.
  *
  * The page polls the authenticated `GET /api/v1/operations` summary through
  * the shared HTTP client. Polling pauses while the document is hidden, never
@@ -31,6 +32,28 @@ export interface OperationsPageProps {
   readonly pollIntervalMs?: number;
 }
 
+interface RuntimeMetricProps {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly subtext: ReactNode;
+}
+
+function RuntimeMetric({ label, value, subtext }: RuntimeMetricProps): ReactNode {
+  return (
+    <div className="card">
+      <div className="stat">
+        <div className="stat-content">
+          <div className="stat-label">{label}</div>
+          <div className="stat-value-row">
+            <span className="stat-value">{value}</span>
+          </div>
+          <div className="stat-subtext">{subtext}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function JobRows({ jobs }: { readonly jobs: readonly RuntimeJobSummary[] }): ReactNode {
   if (jobs.length === 0) {
     return (
@@ -40,19 +63,29 @@ function JobRows({ jobs }: { readonly jobs: readonly RuntimeJobSummary[] }): Rea
     );
   }
   return (
-    <div className="record-list">
-      {jobs.map((job) => (
-        <div className="record-row" key={job.name}>
-          <div className="record-main">
-            <span className="record-title">{job.name}</span>
-            <div className="record-meta">
-              <span>{job.runs} runs</span>
-              <span>{job.failures} failures</span>
-            </div>
-          </div>
-          <StatusPill tone={job.running ? "good" : "muted"} label={job.running ? "Running" : "Stopped"} />
-        </div>
-      ))}
+    <div className="table-responsive">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Job</th>
+            <th>Runs</th>
+            <th>Failures</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {jobs.map((job) => (
+            <tr key={job.name}>
+              <td className="cell-strong">{job.name}</td>
+              <td>{job.runs}</td>
+              <td>{job.failures}</td>
+              <td>
+                <StatusPill tone={job.running ? "good" : "muted"} label={job.running ? "Running" : "Stopped"} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -73,7 +106,10 @@ function IntegrityPanel({ data }: { readonly data: OperationsResponse }): ReactN
   return (
     <div className="integrity-degraded">
       <Notice tone="warn" role="alert">
-        <strong>{data.integrity.errorCount} integrity {data.integrity.errorCount === 1 ? "error" : "errors"} require operator review.</strong>
+        <strong>
+          {data.integrity.errorCount} integrity {data.integrity.errorCount === 1 ? "error" : "errors"} require
+          operator review.
+        </strong>
       </Notice>
       <ul className="integrity-errors">
         {data.integrity.errors.map((message, index) => (
@@ -91,32 +127,30 @@ function ReadyView({ data }: { readonly data: OperationsResponse }): ReactNode {
   const integrity = integrityStatusPresentation(data.integrity.status);
   return (
     <>
-      <section className="metric-grid" aria-label="Runtime health">
-        <div className="metric">
-          <span className="metric-label">Integrity</span>
-          <strong className="metric-value metric-word">{integrity.label}</strong>
-          <span className="metric-note">{data.integrity.errorCount} reported errors</span>
-        </div>
-        <div className="metric">
-          <span className="metric-label">Uploads</span>
-          <strong className="metric-value">
-            {data.uploads.active}/{data.uploads.capacity}
-          </strong>
-          <span className="metric-note">Active / admitted</span>
-        </div>
-        <div className="metric">
-          <span className="metric-label">Processing queue</span>
-          <strong className="metric-value">{data.postProcessing.pending}</strong>
-          <span className="metric-note">{data.postProcessing.exhausted} exhausted</span>
-        </div>
-        <div className="metric">
-          <span className="metric-label">Retries</span>
-          <strong className="metric-value">{data.postProcessing.totalRetries}</strong>
-          <span className="metric-note">Post-upload attempts</span>
-        </div>
+      <section className="row col-4" aria-label="Runtime health">
+        <RuntimeMetric
+          label="Integrity"
+          value={integrity.label}
+          subtext={`${data.integrity.errorCount} reported errors`}
+        />
+        <RuntimeMetric
+          label="Uploads"
+          value={`${data.uploads.active}/${data.uploads.capacity}`}
+          subtext="Active / admitted"
+        />
+        <RuntimeMetric
+          label="Processing queue"
+          value={data.postProcessing.pending}
+          subtext={`${data.postProcessing.exhausted} exhausted`}
+        />
+        <RuntimeMetric
+          label="Retries"
+          value={data.postProcessing.totalRetries}
+          subtext="Post-upload attempts"
+        />
       </section>
-      <div className="layout-grid">
-        <Panel title="Runtime jobs" subtitle="Bounded tasks never overlap themselves.">
+      <div className="row col-8-4">
+        <Panel title="Runtime jobs" subtitle="Bounded tasks never overlap themselves." bodyClassName="p-0">
           <JobRows jobs={data.runtimeJobs} />
         </Panel>
         <Panel title="Integrity" subtitle="SQLite consistency status.">
@@ -135,12 +169,7 @@ export function OperationsPage({ pollIntervalMs = DEFAULT_POLL_INTERVAL_MS }: Op
       title="Operations"
       subtitle="Runtime health and bounded job state."
       actions={
-        <button
-          type="button"
-          className="button button-secondary button-small"
-          onClick={refresh}
-          disabled={busy}
-        >
+        <button type="button" className="btn btn-outline btn-sm" onClick={refresh} disabled={busy}>
           {busy ? "Refreshing…" : "Refresh"}
         </button>
       }

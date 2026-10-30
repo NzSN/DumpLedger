@@ -6,7 +6,7 @@
 
 import type { ReactNode } from "react";
 import { errorText, HttpRequestError } from "../http-client";
-import { Notice, type NoticeProps } from "./notice";
+import { Notice } from "./notice";
 
 export interface ErrorDisplayProps {
   readonly error: unknown;
@@ -17,16 +17,12 @@ export interface ErrorDisplayProps {
 export function ErrorDisplay({ error, onRetry, className }: ErrorDisplayProps): ReactNode {
   const retryable = error instanceof HttpRequestError && error.retryable;
   return (
-    <Notice
-      tone="error"
-      role="alert"
-      {...(className !== undefined ? { className } : {})}
-    >
+    <Notice tone="error" role="alert" {...(className !== undefined ? { className } : {})}>
       <strong>Request failed</strong>
       <p>{errorText(error)}</p>
       {retryable && onRetry !== undefined && (
         <p>
-          <button type="button" className="button button-small" onClick={onRetry}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>
             Try again
           </button>
         </p>

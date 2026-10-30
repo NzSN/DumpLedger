@@ -116,10 +116,12 @@ describe("applyTheme", () => {
 
     applyTheme("light");
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(meta.getAttribute("content")).toBe("#f4f7fb");
+    // Gentelella v4 light surface; also the boot `<meta name="theme-color">`.
+    expect(meta.getAttribute("content")).toBe("#f5f7fb");
 
     applyTheme("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(meta.getAttribute("content")).toBe("#07111f");
+    // Gentelella v4 dark surface.
+    expect(meta.getAttribute("content")).toBe("#0f1623");
   });
 });

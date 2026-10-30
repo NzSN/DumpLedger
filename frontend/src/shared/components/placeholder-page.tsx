@@ -17,11 +17,18 @@ export interface PlaceholderPageProps {
 export function PlaceholderPage({ title, subtitle, message }: PlaceholderPageProps): ReactNode {
   const titleId = useId();
   return (
-    <section className="placeholder-page" aria-labelledby={titleId}>
-      <h1 id={titleId} className="screen-title">
-        {title}
-      </h1>
-      {subtitle !== undefined && <p className="screen-subtitle">{subtitle}</p>}
+    <section aria-labelledby={titleId}>
+      <div className="page-header">
+        <div className="page-header-row">
+          <div>
+            <div className="page-pretitle">Operator phase</div>
+            <h1 id={titleId} className="page-title">
+              {title}
+            </h1>
+            {subtitle !== undefined && <p className="page-subtitle">{subtitle}</p>}
+          </div>
+        </div>
+      </div>
       <Panel>
         <EmptyState title="Coming in the operator phase" icon="◈">
           {message ?? "This screen is routed and session-protected; its data flows arrive with the feature phase."}

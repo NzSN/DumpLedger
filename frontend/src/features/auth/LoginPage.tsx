@@ -6,6 +6,10 @@
  * declaratively redirect to the originally requested operator route. A failed
  * attempt shows a safe server message in an alert region and moves focus to
  * it so keyboard and screen-reader users hear the result.
+ *
+ * Markup follows the Gentelella auth card (`.auth-card` / `.auth-brand` /
+ * `.auth-title` / `.auth-subtitle`); `PublicLayout` owns the centered
+ * `.auth-page` chrome around it.
  */
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -15,6 +19,7 @@ import { errorText } from "../../shared/http-client";
 import { PublicLayout } from "../../app/layouts";
 import { FormField } from "../../shared/components/form-field";
 import { Notice } from "../../shared/components/notice";
+import "./auth.css";
 
 interface LoginLocationState {
   readonly from?: string;
@@ -61,46 +66,67 @@ export function LoginPage(): ReactNode {
 
   return (
     <PublicLayout>
-      <section className="auth-shell" aria-labelledby="login-title">
-        <div className="auth-card">
-          <div className="auth-symbol" aria-hidden="true">
+      <section className="auth-card" aria-labelledby="login-title">
+        <div className="auth-brand">
+          <span className="brand-icon" aria-hidden="true">
             ◆
-          </div>
-          <h1 id="login-title">Operator sign in</h1>
-          <p>Enter the operator password to open the crash evidence vault.</p>
-          {error !== null && (
-            <div ref={errorRef} tabIndex={-1} className="auth-error">
-              <Notice tone="error" role="alert">
-                <p>{error}</p>
-              </Notice>
-            </div>
-          )}
-          <form className="form-stack auth-form" onSubmit={(event) => void handleSubmit(event)}>
-            <FormField id="operator-password" label="Operator password">
-              {({ describedBy }) => (
-                <input
-                  id="operator-password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  aria-describedby={describedBy}
-                  aria-invalid={error !== null}
-                  disabled={pending}
-                  required
-                  autoFocus
-                />
-              )}
-            </FormField>
-            <button type="submit" className="button" disabled={pending}>
-              {pending ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-          <p className="auth-footnote">
-            <span aria-hidden="true">🔒</span> Session cookies are HttpOnly and SameSite=Strict.
-          </p>
+          </span>
+          <span className="brand-name">DumpLedger</span>
         </div>
+
+        <h1 id="login-title" className="auth-title">
+          Operator sign in
+        </h1>
+        <p className="auth-subtitle">Enter the operator password to open the crash evidence vault.</p>
+
+        {error !== null && (
+          <div ref={errorRef} tabIndex={-1} className="auth-error">
+            <Notice tone="error" role="alert">
+              <p>{error}</p>
+            </Notice>
+          </div>
+        )}
+
+        <form onSubmit={(event) => void handleSubmit(event)}>
+          <FormField id="operator-password" label="Operator password">
+            {({ describedBy }) => (
+              <input
+                id="operator-password"
+                name="password"
+                type="password"
+                className="form-control"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                aria-describedby={describedBy}
+                aria-invalid={error !== null}
+                disabled={pending}
+                required
+                autoFocus
+              />
+            )}
+          </FormField>
+          <button type="submit" className="btn btn-primary btn-lg auth-submit" disabled={pending}>
+            {pending ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+
+        <p className="auth-footer">
+          {/* Inline SVG icon (the rest of the UI uses SVG; emoji fonts are not
+              guaranteed in headless/CI Chromium, where they render as tofu). */}
+          <svg
+            className="auth-footer-icon"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <rect x="3" y="7" width="10" height="6" rx="1.5" />
+            <path d="M5 7V5a3 3 0 0 1 6 0v2" />
+          </svg>
+          <span>Session cookies are HttpOnly and SameSite=Strict.</span>
+        </p>
       </section>
     </PublicLayout>
   );

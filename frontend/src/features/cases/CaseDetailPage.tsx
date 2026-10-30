@@ -1,7 +1,7 @@
 /**
  * CaseDetailPage — case status, server-driven transitions, grants, dumps, and
  * activity (design sections 6 and 7.4), migrated from the legacy HTML case
- * oracle.
+ * oracle and laid out with the Gentelella dashboard vocabulary.
  *
  *   - The screen heading stays "Case detail" with the case identifier always
  *     visible, so deep links, session tests, and loading/error states keep a
@@ -116,28 +116,36 @@ export function ActionFlowPanel({
 
   return (
     <Panel title="Case workflow" subtitle="Allowed actions come from the server; the engine re-checks each one.">
-      <ul className="action-list">
-        {TRANSITION_ORDER.map((action) => {
-          const allowed = allowedSet.has(action);
-          const pending = flow.pending;
-          return (
-            <li className="action-row" key={action}>
-              <div className="action-main">
-                <span className="action-name">{caseActionLabel(action)}</span>
-                {!allowed && <span className="action-note">Not available in this case state.</span>}
-              </div>
-              <button
-                type="button"
-                className="button button-secondary button-small"
-                disabled={!allowed || pending}
-                onClick={() => requestTransition(action)}
-              >
-                {pending && applying === action ? "Applying…" : caseActionLabel(action)}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="table-responsive">
+        <table className="table">
+          <tbody>
+            {TRANSITION_ORDER.map((action) => {
+              const allowed = allowedSet.has(action);
+              const pending = flow.pending;
+              return (
+                <tr key={action}>
+                  <td>
+                    <span className="cell-strong">{caseActionLabel(action)}</span>
+                    {!allowed && (
+                      <div className="cell-mono subtle-id">Not available in this case state.</div>
+                    )}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={!allowed || pending}
+                      onClick={() => requestTransition(action)}
+                    >
+                      {pending && applying === action ? "Applying…" : caseActionLabel(action)}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <MutationErrorSummary error={flow.error} fallback="The transition could not be applied." />
       {flow.result !== null && (
         <MutationSuccessSummary active={true}>
@@ -183,23 +191,62 @@ function DumpRows({ dumps }: { readonly dumps: CaseDetailResponse["dumps"] }): R
     );
   }
   return (
-    <div className="record-list">
-      {dumps.map((dump) => {
-        const phase = dumpPhasePresentation(dump.phase);
-        return (
-          <Link className="record-row" key={dump.dumpId} to={`/dumps/${encodeURIComponent(dump.dumpId)}`}>
-            <div className="record-main">
-              <span className="record-title mono">{dump.dumpId}</span>
-              <div className="record-meta">
-                <span>{dump.originalName}</span>
-                <span>{formatBytes(dump.byteSize)}</span>
-                <time dateTime={dump.receivedAt}>{formatUtcDate(dump.receivedAt)}</time>
-              </div>
-            </div>
-            <StatusPill tone={phase.tone} label={phase.label} />
-          </Link>
-        );
-      })}
+    <div className="table-responsive">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Dump</th>
+            <th>File</th>
+            <th>Size</th>
+            <th>Received</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {dumps.map((dump) => {
+            const phase = dumpPhasePresentation(dump.phase);
+            return (
+              <tr key={dump.dumpId}>
+                <td>
+                  <Link className="cell-mono" to={`/dumps/${encodeURIComponent(dump.dumpId)}`}>
+                    {dump.dumpId}
+                  </Link>
+                </td>
+                <td>{dump.originalName}</td>
+                <td className="cell-mono">{formatBytes(dump.byteSize)}</td>
+                <td>
+                  <time dateTime={dump.receivedAt}>{formatUtcDate(dump.receivedAt)}</time>
+                </td>
+                <td>
+                  <StatusPill tone={phase.tone} label={phase.label} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+interface MetricTileProps {
+  readonly label: string;
+  readonly value: number;
+  readonly subtext: string;
+}
+
+function MetricTile({ label, value, subtext }: MetricTileProps): ReactNode {
+  return (
+    <div className="card">
+      <div className="stat">
+        <div className="stat-content">
+          <div className="stat-label">{label}</div>
+          <div className="stat-value-row">
+            <span className="stat-value">{value}</span>
+          </div>
+          <div className="stat-subtext">{subtext}</div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -237,7 +284,7 @@ export function CaseDetailPage(): ReactNode {
               label={statusLabel ?? ""}
             />
             <a
-              className="button button-secondary"
+              className="btn btn-outline"
               href={`/api/v1/cases/${encodeURIComponent(caseId)}/manifest`}
               download={`${caseId}-manifest.json`}
             >
@@ -276,26 +323,26 @@ function CaseDetailReady({
         <span>/</span>
         <span>{detail.title}</span>
       </nav>
-      <section className="metric-grid metric-grid-three" aria-label="Case summary">
-        <div className="metric">
-          <span className="metric-label">Dumps</span>
-          <strong className="metric-value">{detail.dumps.length}</strong>
-          <span className="metric-note">{activeDumps} available</span>
-        </div>
-        <div className="metric">
-          <span className="metric-label">Upload grants</span>
-          <strong className="metric-value">{detail.grants.length}</strong>
-          <span className="metric-note">{issuedGrants} active</span>
-        </div>
-        <div className="metric">
-          <span className="metric-label">Activity</span>
-          <strong className="metric-value">{detail.activity.length}</strong>
-          <span className="metric-note">Audited lifecycle events</span>
-        </div>
+      <section className="row col-3" aria-label="Case summary">
+        <MetricTile label="Dumps" value={detail.dumps.length} subtext={`${activeDumps} available`} />
+        <MetricTile
+          label="Upload grants"
+          value={detail.grants.length}
+          subtext={`${issuedGrants} active`}
+        />
+        <MetricTile
+          label="Activity"
+          value={detail.activity.length}
+          subtext="Audited lifecycle events"
+        />
       </section>
-      <div className="layout-grid">
-        <div className="stack">
-          <Panel title="Crash dumps" subtitle="Original bytes are immutable after validation.">
+      <div className="row col-8-4">
+        <div className="row col-1">
+          <Panel
+            title="Crash dumps"
+            subtitle="Original bytes are immutable after validation."
+            {...(detail.dumps.length === 0 ? {} : { bodyClassName: "p-0" })}
+          >
             <DumpRows dumps={detail.dumps} />
           </Panel>
           <Panel
@@ -308,14 +355,14 @@ function CaseDetailReady({
             <ActivityTimeline items={detail.activity} />
           </Panel>
         </div>
-        <div className="stack">
+        <div className="row col-1">
           <ActionFlowPanel
             caseId={detail.caseId}
             allowedActions={detail.allowedActions}
             issuedGrantCount={issuedGrants}
             onChanged={onReload}
           />
-          <Panel title="Create upload link" subtitle="One customer, one case, one upload." className="panel-accent">
+          <Panel title="Create upload link" subtitle="One customer, one case, one upload.">
             <CreateGrantForm caseId={detail.caseId} onCreated={onReload} />
           </Panel>
           <Panel title="Upload grants" subtitle="Secrets are shown only at creation.">

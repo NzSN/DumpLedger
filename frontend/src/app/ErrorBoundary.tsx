@@ -9,7 +9,9 @@
  *     {@link ErrorBoundary} catches those and renders the same screen.
  *
  * No error data, stack, location, or request content is rendered; operator
- * debugging happens in the console.
+ * debugging happens in the console. The screen uses the Gentelella error-page
+ * vocabulary (`error-page` / `error-content` / `error-title` /
+ * `error-message` / `error-actions`) and the shared button classes.
  */
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
@@ -20,20 +22,20 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
  */
 export function FatalScreen(): ReactNode {
   return (
-    <div className="page-frame">
-      <section className="screen-status" role="alert" aria-labelledby="fatal-title">
-        <h1 id="fatal-title" className="screen-title">
+    <div className="error-page">
+      <section className="error-content" role="alert" aria-labelledby="fatal-title">
+        <h1 id="fatal-title" className="error-title page-title">
           Something went wrong
         </h1>
-        <p>
+        <p className="error-message">
           DumpLedger hit an unexpected error while rendering this screen. Your evidence is safe; reload the page
           to continue.
         </p>
-        <p>
-          <button type="button" className="button" onClick={reloadPage}>
+        <div className="error-actions">
+          <button type="button" className="btn btn-primary" onClick={reloadPage}>
             Reload page
           </button>
-        </p>
+        </div>
       </section>
     </div>
   );

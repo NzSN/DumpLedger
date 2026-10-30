@@ -429,7 +429,10 @@ test("journey 1 (d) instance B serves the imported case and a byte-identical dum
   await page.goto(`/cases/${encodeURIComponent(caseId)}`);
   await expect(page.getByRole("heading", { name: "Case detail" })).toBeVisible();
   await expect(page.getByText("Export/import round trip", { exact: true })).toBeVisible();
-  const dumpRow = page.getByRole("link", { name: new RegExp(uploadedDumpId) });
+  // The redesign renders dumps as a Gentelella table: the dump id link is the
+  // first cell and the `span.status` pill is the last cell of the same row.
+  const dumpRow = page.locator("tr", { has: page.getByRole("link", { name: new RegExp(uploadedDumpId) }) });
+  await expect(dumpRow).toHaveCount(1);
   await expect(dumpRow).toBeVisible();
   await expect(dumpRow.locator("span.status")).toHaveText("Available");
 

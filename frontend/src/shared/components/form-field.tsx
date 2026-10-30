@@ -1,5 +1,7 @@
 /**
- * FormField — semantic label + control wrapper (design section 8.4).
+ * FormField — semantic label + control wrapper (design section 8.4) using the
+ * Gentelella forms vocabulary: `.form-group`, `.form-label`, `.form-help`, and
+ * `.form-error`.
  *
  * The caller renders the control itself as a function child and receives the
  * `aria-describedby` value that joins the hint and error ids, so the control
@@ -31,18 +33,18 @@ export function FormField({ id, label, hint, error, children }: FormFieldProps):
       .join(" ") || undefined;
 
   return (
-    <div className="field">
-      <label className="field-label" htmlFor={id}>
+    <div className="form-group">
+      <label className="form-label" htmlFor={id}>
         {label}
       </label>
       {typeof children === "function" ? children({ describedBy }) : children}
       {hint !== undefined && (
-        <p className="field-hint" id={hintId}>
+        <p className="form-help" id={hintId}>
           {hint}
         </p>
       )}
       {error !== undefined && (
-        <p className="field-error" id={errorId} role="alert">
+        <p className="form-error" id={errorId} role="alert">
           {error}
         </p>
       )}

@@ -64,7 +64,7 @@ function SymbolRow({ record, purgePending, onPurge }: SymbolRowProps): ReactNode
         <StatusPill tone="muted" label={symbolKindLabel(record.kind)} />
         <button
           type="button"
-          className="button button-danger button-small"
+          className="btn btn-danger btn-sm"
           onClick={onPurge}
           disabled={purgePending}
         >
@@ -107,17 +107,14 @@ export function SymbolsPage(): ReactNode {
         title="Symbol artifacts"
         subtitle="Identity is parsed from the bytes; re-ingesting a known build is a no-op."
         actions={
-          <>
-            {symbols !== null && <span className="panel-count">{symbols.length}</span>}
-            <button
-              type="button"
-              className="button button-secondary button-small"
-              onClick={reload}
-              disabled={state.status === "loading"}
-            >
-              Refresh
-            </button>
-          </>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={reload}
+            disabled={state.status === "loading"}
+          >
+            Refresh
+          </button>
         }
       >
         <MutationErrorSummary error={purge.error} fallback="The artifact could not be purged." />

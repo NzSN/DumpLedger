@@ -1,7 +1,11 @@
 /**
  * ActivityTimeline — bounded, safely-echoed lifecycle events shown on case
- * and dump detail pages (legacy `.timeline` oracle). Each item carries the
- * audit action (readable spaced label) and the canonical UTC timestamp.
+ * and dump detail pages. Each item carries the audit action (readable spaced
+ * label) and the canonical UTC timestamp.
+ *
+ * Markup is the Gentelella timeline (`.timeline` / `.timeline-item` /
+ * `.ti-time` / `.ti-title`); the item tone is neutral-before with the `.is-*`
+ * dot variants available for future event grouping.
  */
 
 import type { ReactNode } from "react";
@@ -23,18 +27,18 @@ export function ActivityTimeline({ items }: ActivityTimelineProps): ReactNode {
     return <EmptyState title="No activity yet">Lifecycle events will appear here.</EmptyState>;
   }
   return (
-    <ol className="timeline">
+    <div className="timeline">
       {items.map((item, index) => (
-        <li className="timeline-item" key={`${item.occurredAt}-${index}`}>
-          <span className="timeline-title">
+        <div className="timeline-item" key={`${item.occurredAt}-${index}`}>
+          <div className="ti-time">
+            <time dateTime={item.occurredAt}>{formatUtcTimestamp(item.occurredAt)}</time>
+          </div>
+          <div className="ti-title">
             {humanizeAction(item.action)}
             {item.outcome !== undefined ? ` · ${item.outcome}` : null}
-          </span>
-          <time className="timeline-time" dateTime={item.occurredAt}>
-            {formatUtcTimestamp(item.occurredAt)}
-          </time>
-        </li>
+          </div>
+        </div>
       ))}
-    </ol>
+    </div>
   );
 }

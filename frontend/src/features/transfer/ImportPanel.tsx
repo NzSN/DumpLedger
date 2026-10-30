@@ -103,7 +103,7 @@ export function ImportPanel({ pollIntervalMs = IMPORT_PROGRESS_POLL_INTERVAL_MS 
 
   return (
     <Panel title="Import" subtitle="Ingest a server-local export bundle into an empty ledger.">
-      <form className="form-stack" onSubmit={(event) => void handleSubmit(event)} noValidate>
+      <form className="form" onSubmit={(event) => void handleSubmit(event)} noValidate>
         <Notice tone="warn">
           <p>
             Import requires an <strong>empty ledger</strong>: no customers, cases, dumps, or upload
@@ -126,7 +126,7 @@ export function ImportPanel({ pollIntervalMs = IMPORT_PROGRESS_POLL_INTERVAL_MS 
               id={pathId}
               name="path"
               type="text"
-              className="mono"
+              className="form-control mono"
               value={pathText}
               onChange={(event) => setPathText(event.target.value)}
               disabled={startFlow.pending || importRunning}
@@ -138,7 +138,7 @@ export function ImportPanel({ pollIntervalMs = IMPORT_PROGRESS_POLL_INTERVAL_MS 
             />
           )}
         </FormField>
-        <label className="check-field" htmlFor={confirmId}>
+        <label className="form-check" htmlFor={confirmId}>
           <input
             id={confirmId}
             type="checkbox"
@@ -149,13 +149,13 @@ export function ImportPanel({ pollIntervalMs = IMPORT_PROGRESS_POLL_INTERVAL_MS 
           <span>I understand import requires an empty ledger and may revoke outstanding upload grants.</span>
         </label>
         <div>
-          <button type="submit" className="button" disabled={!confirmed || startFlow.pending || importRunning}>
+          <button type="submit" className="btn btn-primary" disabled={!confirmed || startFlow.pending || importRunning}>
             {startFlow.pending ? "Starting…" : importRunning ? "Import running…" : "Start import"}
           </button>
         </div>
       </form>
       {activeImportId !== null && (
-        <div className="form-stack import-progress">
+        <div className="form import-progress">
           {progressError !== null && progressError !== undefined ? (
             <Notice tone="error" role="alert">
               <p>{errorText(progressError, "Import progress could not be loaded.")}</p>
