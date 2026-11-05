@@ -5,7 +5,8 @@ import {
   encodeDumpDetailResponse,
   encodeRetentionResponse,
 } from "@dump-ledger/http-contracts";
-import { authorizeSessionOrAnalyzer, contractErrorFor, decodeJsonRequest, jsonRequireMutation, sendError } from "../contracts/json.js";
+import { userActor } from "../../auth/sessions.js";
+import { authorizeSessionOrAnalyzer, contractErrorFor, decodeJsonRequest, jsonRequireMutation, requestActor, sendError } from "../contracts/json.js";
 import type { RouteContext } from "./common.js";
 
 const RETENTION_DAY_MS = 24 * 60 * 60 * 1_000;
@@ -39,14 +40,14 @@ export function registerDumpRoutes(server: FastifyInstance, ctx: RouteContext): 
   const { options, now } = ctx;
 
   server.get<{ Params: { dumpId: string } }>("/api/v1/dumps/:dumpId", async (request, reply) => {
-    if (authorizeSessionOrAnalyzer(request, reply, options) === undefined) return reply;
+    if (authorizeSessionOrAnalyzer(request, reply, options, "case.read") === undefined) return reply;
     const detail = options.application.dumpDetail(request.params.dumpId);
     if (detail === undefined) return sendError(reply, "not_found");
     return reply.type("application/json; charset=utf-8").send(encodeDumpDetailResponse(detail));
   });
 
   server.get<{ Params: { dumpId: string } }>("/api/v1/dumps/:dumpId/content", async (request, reply) => {
-    if (authorizeSessionOrAnalyzer(request, reply, options) === undefined) return reply;
+    if (authorizeSessionOrAnalyzer(request, reply, options, "dump.download") === undefined) return reply;
     // Conditional revalidation (analyzer-integration design, "Conditional
     // requests and dedup aids"): the check runs before the download is
     // authorized and the vault reader opens, so a 304 never leaves an
@@ -60,7 +61,8 @@ export function registerDumpRoutes(server: FastifyInstance, ctx: RouteContext): 
     if (etag !== undefined && ifNoneMatchMatches(request.headers["if-none-match"], etag)) {
       return reply.code(304).header("ETag", etag).send();
     }
-    const download = options.application.openDownload(request.params.dumpId);
+    const actor = requestActor(request, options.sessions, { kind: "service", label: "analyzer" });
+    const download = options.application.usingActor(actor, () => options.application.openDownload(request.params.dumpId));
     if (download === undefined || download.phase !== "available") return sendError(reply, "not_found");
     const safeName = /^[A-Za-z0-9_-]{1,100}$/.test(request.params.dumpId) ? request.params.dumpId : "dump";
     if (etag !== undefined) reply.header("ETag", etag);
@@ -72,7 +74,8 @@ export function registerDumpRoutes(server: FastifyInstance, ctx: RouteContext): 
   });
 
   server.put<{ Params: { dumpId: string } }>("/api/v1/dumps/:dumpId/retention", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "retention.manage" });
+    if (session === undefined) return reply;
     const decoded = decodeJsonRequest(request, decodeRetentionRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
     const serverTime = now();
@@ -80,7 +83,7 @@ export function registerDumpRoutes(server: FastifyInstance, ctx: RouteContext): 
     const purgeDate = new Date(serverTime + decoded.value.days * RETENTION_DAY_MS);
     if (!Number.isFinite(purgeDate.getTime())) return sendError(reply, "storage_unavailable");
     const purgeAt = purgeDate.toISOString();
-    const result = options.application.setRetention(request.params.dumpId, purgeAt);
+    const result = options.application.usingActor(userActor(session), () => options.application.setRetention(request.params.dumpId, purgeAt));
     if (!result.ok) return sendError(reply, contractErrorFor(result.code));
     return reply
       .type("application/json; charset=utf-8")

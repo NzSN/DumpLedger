@@ -96,7 +96,7 @@ async function loginJson(server: ReturnType<typeof buildHttpServer>): Promise<{ 
     method: "POST",
     url: "/api/v1/session",
     headers: { "content-type": "application/json" },
-    payload: JSON.stringify({ password: "local-password" }),
+    payload: JSON.stringify({ username: "root", password: "local-password" }),
   });
   assert.equal(response.statusCode, 200);
   const body = response.json();
@@ -134,7 +134,7 @@ test("JSON session bootstrap, refresh, and logout obey CSRF and 401/403 semantic
   // Wrong password is a stable 401 envelope, never a session.
   const wrong = await server.inject({
     method: "POST", url: "/api/v1/session", headers: { "content-type": "application/json" },
-    payload: JSON.stringify({ password: "wrong-password" }),
+    payload: JSON.stringify({ username: "root", password: "wrong-password" }),
   });
   assert.equal(wrong.statusCode, 401);
   assert.deepEqual(decodeError(wrong), { code: "unauthenticated", retryable: false });

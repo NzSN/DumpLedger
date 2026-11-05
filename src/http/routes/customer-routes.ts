@@ -17,6 +17,7 @@ import {
   jsonRequireSession,
   sendError,
 } from "../contracts/json.js";
+import { userActor } from "../../auth/sessions.js";
 import type { RouteContext } from "./common.js";
 
 /**
@@ -31,7 +32,7 @@ export function registerCustomerRoutes(server: FastifyInstance, ctx: RouteContex
   const { options } = ctx;
 
   server.get("/api/v1/dashboard", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "case.read" }) === undefined) return reply;
     const dashboard = options.application.dashboard();
     return reply.type("application/json; charset=utf-8").send(encodeDashboardResponse(dashboard));
   });
@@ -45,17 +46,18 @@ export function registerCustomerRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.get<{ Params: { customerId: string } }>("/api/v1/customers/:customerId", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "case.read" }) === undefined) return reply;
     const detail = options.application.customerDetail(request.params.customerId);
     if (detail === undefined) return sendError(reply, "not_found");
     return reply.type("application/json; charset=utf-8").send(encodeCustomerDetailResponse(detail));
   });
 
   server.post("/api/v1/customers", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "case.mutate" });
+    if (session === undefined) return reply;
     const decoded = decodeJsonRequest(request, decodeCreateCustomerRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
-    const result = options.application.createCustomer(decoded.value.displayName);
+    const result = options.application.usingActor(userActor(session), () => options.application.createCustomer(decoded.value.displayName));
     if (!result.ok || result.id === undefined || result.customerNo === undefined) {
       return sendError(reply, result.ok ? "internal_error" : contractErrorFor(result.code));
     }
@@ -70,10 +72,11 @@ export function registerCustomerRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.post<{ Params: { customerId: string } }>("/api/v1/customers/:customerId/cases", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "case.mutate" });
+    if (session === undefined) return reply;
     const decoded = decodeJsonRequest(request, decodeCreateCaseRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
-    const result = options.application.createCase(request.params.customerId, decoded.value.title);
+    const result = options.application.usingActor(userActor(session), () => options.application.createCase(request.params.customerId, decoded.value.title));
     if (!result.ok || result.id === undefined) {
       return sendError(reply, result.ok ? "internal_error" : contractErrorFor(result.code));
     }

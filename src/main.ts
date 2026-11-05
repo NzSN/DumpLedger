@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { parseAnalyzerTokenHash } from "./auth/analyzer-token.js";
 import { parseIngestTokenHash } from "./auth/ingest-token.js";
 import { parseWebhookAdminTokenHash } from "./auth/webhook-admin-token.js";
-import { OperatorSessions } from "./auth/sessions.js";
+import { initializeIdentity, pruneSecurityEvents, securityEventRetentionDays } from "./auth/bootstrap.js";
 import { createDumpLedgerEngine } from "./engine/dump-ledger-engine.js";
 import { EngineHttpApplication } from "./http/application.js";
 import { PeriodicRuntimeJob } from "./http/runtime-jobs.js";
@@ -46,7 +46,8 @@ function positiveIntegerEnvironment(name: string, fallback: number): number {
 export async function main(): Promise<void> {
   const dataRoot = resolve(process.env.DUMP_LEDGER_DATA_DIR ?? "data");
   const configuredGrantKey = grantKey();
-  const operatorPasswordHash = requiredEnvironment("DUMP_LEDGER_OPERATOR_PASSWORD_HASH");
+  const legacyPasswordHash = process.env.DUMP_LEDGER_OPERATOR_PASSWORD_HASH;
+  const securityRetentionDays = securityEventRetentionDays(process.env.DUMP_LEDGER_SECURITY_EVENT_RETENTION_DAYS);
   // Optional CI symbol-ingest token (docs/security-model.md): unset or empty
   // disables token auth entirely; a malformed digest fails boot fast.
   const ingestTokenHash = parseIngestTokenHash(process.env.DUMP_LEDGER_INGEST_TOKEN_HASH);
@@ -93,10 +94,6 @@ export async function main(): Promise<void> {
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error("DUMP_LEDGER_PORT must be an integer from 1 through 65535");
   }
-  const sessions = new OperatorSessions({
-    passwordHash: operatorPasswordHash,
-    secureCookies: https,
-  });
   mkdirSync(dataRoot, { mode: 0o700, recursive: true });
   const vault = new FilesystemVault(dataRoot);
   const engine = createDumpLedgerEngine({
@@ -106,7 +103,17 @@ export async function main(): Promise<void> {
     grantSecretKey: configuredGrantKey,
   });
   let webhookDispatcher: WebhookDispatcher | undefined;
+  let identity;
   try {
+    identity = initializeIdentity({
+      dataRoot,
+      legacyPasswordHash,
+      setupToken: process.env.DUMP_LEDGER_SETUP_TOKEN,
+      probe: engine,
+      interactiveTerminal: process.stdout.isTTY === true,
+      secureCookies: https,
+    });
+    pruneSecurityEvents(identity.directory, securityRetentionDays, Date.now());
     reconcile(engine, vault);
     webhookDispatcher = webhookDispatcherOptions === undefined ? undefined : new WebhookDispatcher({
       source: engine,
@@ -114,6 +121,7 @@ export async function main(): Promise<void> {
       ...webhookDispatcherOptions,
     });
   } catch (error) {
+    identity?.directory.close();
     engine.close();
     throw error;
   }
@@ -126,7 +134,10 @@ export async function main(): Promise<void> {
   const retentionJob = new PeriodicRuntimeJob({
     name: "retention",
     intervalMs: retentionIntervalMs,
-    run: () => { runRetention(engine, undefined, { limit: retentionBatchSize }); },
+    run: () => {
+      runRetention(engine, undefined, { limit: retentionBatchSize });
+      pruneSecurityEvents(identity.directory, securityRetentionDays, Date.now());
+    },
   });
   // Import/export transfer surface (import/export design): one manager per
   // process over the real engine and vault. The constructor runs the startup
@@ -142,7 +153,7 @@ export async function main(): Promise<void> {
       }, symbolsTls);
   const server = buildHttpServer({
     application,
-    sessions,
+    sessions: identity.sessions,
     ...(ingestTokenHash === undefined ? {} : { ingestTokenHash }),
     ...(analyzerTokenHash === undefined ? {} : { analyzerTokenHash }),
     ...(webhookAdminTokenHash === undefined ? {} : { webhookAdminTokenHash }),
@@ -167,6 +178,7 @@ export async function main(): Promise<void> {
     await symbolsListener?.close();
     postProcessingQueue.close();
     webhookDispatcher?.close();
+    identity.directory.close();
     engine.close();
   };
   process.once("SIGINT", () => { void close(); });
@@ -188,6 +200,7 @@ export async function main(): Promise<void> {
     await symbolsListener?.close();
     postProcessingQueue.close();
     webhookDispatcher?.close();
+    identity.directory.close();
     engine.close();
     throw error;
   }

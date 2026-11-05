@@ -484,7 +484,7 @@ describe("export request surface (includeSymbols)", () => {
   }
 
   async function login(server: ReturnType<typeof buildHttpServer>): Promise<{ cookie: string; csrf: string }> {
-    const response = await server.inject({ method: "POST", url: "/api/v1/session", headers: { "content-type": "application/json" }, payload: JSON.stringify({ password: "local-password" }) });
+    const response = await server.inject({ method: "POST", url: "/api/v1/session", headers: { "content-type": "application/json" }, payload: JSON.stringify({ username: "root", password: "local-password" }) });
     assert.equal(response.statusCode, 200);
     const body = response.json() as { csrfToken?: string };
     const setCookie = response.headers["set-cookie"];

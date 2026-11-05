@@ -28,16 +28,32 @@ import {
 import { Outlet } from "react-router";
 import {
   decodeSessionResponse,
+  decodeSetupStatusResponse,
   encodeLoginRequest,
+  encodeSetupRequest,
   type SessionResponse,
 } from "@dump-ledger/http-contracts";
 import { useHttpClient } from "../shared/http-client-context";
 import { HttpRequestError } from "../shared/http-client";
+import { roleAllows, type SessionPermission } from "../shared/permissions";
+
+export interface SessionUserState {
+  readonly id: string;
+  readonly username: string;
+  readonly displayName: string;
+  readonly role: "admin" | "analyst" | "viewer";
+  readonly mustChangePassword: boolean;
+}
 
 export type SessionState =
   | { readonly status: "checking" }
   | { readonly status: "anonymous" }
-  | { readonly status: "authenticated"; readonly csrfToken: string; readonly expiresAt?: string };
+  | {
+    readonly status: "authenticated";
+    readonly csrfToken: string;
+    readonly expiresAt?: string;
+    readonly user: SessionUserState;
+  };
 
 export interface SessionContextValue {
   readonly session: SessionState;
@@ -51,7 +67,12 @@ export interface SessionContextValue {
    */
   readonly bootstrap: () => Promise<void>;
   /** Signs in with the operator password; throws {@link HttpRequestError} on failure. */
-  readonly signIn: (password: string) => Promise<void>;
+  readonly signIn: (username: string, password: string) => Promise<void>;
+  /** Completes fresh-install root setup and stores the returned session. */
+  readonly completeSetup: (setupCode: string, displayName: string, password: string) => Promise<void>;
+  /** Public GET /api/v1/setup; does not load operator catalog data. */
+  readonly checkSetupRequired: () => Promise<boolean>;
+  readonly changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   /** Signs out; clears the in-memory session only after the DELETE succeeds. */
   readonly signOut: () => Promise<void>;
   /** Clears the in-memory session without a request (401 handling). */
@@ -75,9 +96,13 @@ function authenticatedState(response: SessionResponse): SessionState {
   if (response.csrfToken === undefined) {
     throw sessionError("The server returned an authenticated session without a CSRF token.", response);
   }
+  if (response.user === undefined) {
+    throw sessionError("The server returned an authenticated session without a user.", response);
+  }
   return {
     status: "authenticated",
     csrfToken: response.csrfToken,
+    user: response.user,
     ...(response.expiresAt === undefined ? {} : { expiresAt: response.expiresAt }),
   };
 }
@@ -125,11 +150,42 @@ export function SessionProvider(): ReactNode {
   }, [client]);
 
   const signIn = useCallback(
-    async (password: string) => {
+    async (username: string, password: string) => {
       const response = await client.mutate({
         path: "/api/v1/session",
         method: "POST",
-        body: encodeLoginRequest({ password }),
+        body: encodeLoginRequest({ username, password }),
+        decoder: decodeSessionResponse,
+      });
+      setSession(response.authenticated ? authenticatedState(response) : { status: "anonymous" });
+    },
+    [client],
+  );
+
+  const completeSetup = useCallback(
+    async (setupCode: string, displayName: string, password: string) => {
+      const response = await client.mutate({
+        path: "/api/v1/setup",
+        method: "POST",
+        body: encodeSetupRequest({ setupCode, displayName, password }),
+        decoder: decodeSessionResponse,
+      });
+      setSession(response.authenticated ? authenticatedState(response) : { status: "anonymous" });
+    },
+    [client],
+  );
+
+  const checkSetupRequired = useCallback(async () => {
+    const status = await client.query({ path: "/api/v1/setup", decoder: decodeSetupStatusResponse });
+    return status.required;
+  }, [client]);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      const response = await client.mutate({
+        path: "/api/v1/session/password",
+        method: "PUT",
+        body: { currentPassword, newPassword },
         decoder: decodeSessionResponse,
       });
       setSession(response.authenticated ? authenticatedState(response) : { status: "anonymous" });
@@ -147,6 +203,9 @@ export function SessionProvider(): ReactNode {
     isAuthenticated: session.status === "authenticated",
     bootstrap,
     signIn,
+    completeSetup,
+    checkSetupRequired,
+    changePassword,
     signOut,
     clearSession,
   };
@@ -160,4 +219,14 @@ export function useSession(): SessionContextValue {
     throw new Error("useSession must be used inside <SessionProvider>");
   }
   return value;
+}
+
+/**
+ * Whether the current session may use `permission`. Feature tests that render
+ * outside SessionProvider treat controls as visible; the server still enforces.
+ */
+export function usePermission(permission: SessionPermission): boolean {
+  const value = useContext(SessionContext);
+  if (value === null || value.session.status !== "authenticated") return true;
+  return roleAllows(value.session.user.role, permission);
 }

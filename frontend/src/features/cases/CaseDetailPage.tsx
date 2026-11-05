@@ -49,6 +49,7 @@ import { ConfirmationDialog } from "../../shared/components/confirmation-dialog"
 import { caseActionLabel, caseStatusPresentation, dumpPhasePresentation } from "../../shared/status";
 import { formatUtcDate, formatBytes, formatCustomerLabel } from "../../shared/format";
 import { ActivityTimeline } from "./activity-timeline";
+import { usePermission } from "../../app/SessionProvider";
 import { CreateGrantForm, GrantRow } from "../grants/grant-components";
 import { MissingSymbolsList } from "../symbols/SymbolLinkageLists";
 
@@ -308,6 +309,8 @@ function CaseDetailReady({
   readonly detail: CaseDetailResponse;
   readonly onReload: () => void;
 }): ReactNode {
+  const canMutateCases = usePermission("case.mutate");
+  const canMutateGrants = usePermission("grant.mutate");
   const issuedGrants = detail.grants.filter((grant) => grant.state === "issued").length;
   const activeDumps = detail.dumps.filter((dump) => dump.phase === "available").length;
 
@@ -356,15 +359,19 @@ function CaseDetailReady({
           </Panel>
         </div>
         <div className="row col-1">
-          <ActionFlowPanel
-            caseId={detail.caseId}
-            allowedActions={detail.allowedActions}
-            issuedGrantCount={issuedGrants}
-            onChanged={onReload}
-          />
+          {canMutateCases ? (
+            <ActionFlowPanel
+              caseId={detail.caseId}
+              allowedActions={detail.allowedActions}
+              issuedGrantCount={issuedGrants}
+              onChanged={onReload}
+            />
+          ) : null}
+          {canMutateGrants ? (
           <Panel title="Create upload link" subtitle="One customer, one case, one upload.">
             <CreateGrantForm caseId={detail.caseId} onCreated={onReload} />
           </Panel>
+          ) : null}
           <Panel title="Upload grants" subtitle="Secrets are shown only at creation.">
             {detail.grants.length === 0 ? (
               <EmptyState title="No active links" icon="◇">

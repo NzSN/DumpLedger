@@ -35,6 +35,20 @@ import type { SymbolVault, Vault } from "../vault/vault.js";
 import { parsePdbIdentityFrom, type ByteReader } from "../symbols/identity.js";
 import { MAX_MANIFEST_BYTES, dumpEntryName, parseExportManifest, type ExportManifest, type ExportManifestSymbol } from "./manifest.js";
 import { readTar, type TarEntry, type TarSource } from "./tar.js";
+import type { AuditActor } from "../auth/actor.js";
+import type { LifecycleCommand } from "../engine/commands.js";
+
+function executeAsSystem(engine: DumpLedgerEngine, command: LifecycleCommand): TransitionReceipt {
+  return engine.executeInteractive(command, { kind: "system" });
+}
+
+function executeOrchestration(
+  engine: DumpLedgerEngine,
+  command: LifecycleCommand,
+  actor: AuditActor | undefined,
+): TransitionReceipt {
+  return engine.executeInteractive(command, actor ?? { kind: "system" });
+}
 
 const MAX_BUNDLE_PATH_LENGTH = 1024;
 const MAX_BUNDLE_ENTRIES = 1_000_002; // manifest + ledger + up to 1_000_000 dumps
@@ -55,6 +69,12 @@ export interface ImportBundleOptions {
   readonly maxBundleBytes?: bigint;
   readonly maxLedgerBytes?: bigint;
   readonly maxManifestBytes?: number;
+  /**
+   * Interactive operator who started this import. Applied to BeginImport and
+   * FinishImport. Imported historical events stay verbatim; byte/lifecycle
+   * reconstruction stays `system`.
+   */
+  readonly actor?: AuditActor;
 }
 
 export interface ImportOutcome {
@@ -550,7 +570,7 @@ function importSymbolEntry(
   engine: DumpLedgerEngine,
   vault: SymbolVault,
 ): "imported" | "deduplicated" {
-  const begun = requireOk(engine.execute({ type: "IngestSymbol", kind: "pdb" }));
+  const begun = requireOk(executeAsSystem(engine, { type: "IngestSymbol", kind: "pdb" }));
   const artifactId = begun.artifactId;
   if (artifactId === undefined) throw corrupt("IngestSymbol succeeded without an artifact id");
   try {
@@ -590,7 +610,7 @@ function importSymbolEntry(
     if (identity === undefined || identity.debugFile !== symbol.debugFile || identity.debugId !== symbol.debugId) {
       throw corrupt(`symbol ${symbol.artifactId} carries an unreadable or mismatched identity`);
     }
-    const sealed = requireOk(engine.execute({
+    const sealed = requireOk(executeAsSystem(engine, {
       type: "SealSymbol",
       artifactId,
       debugFile: symbol.debugFile,
@@ -605,7 +625,7 @@ function importSymbolEntry(
     return sealed.deduplicated === true ? "deduplicated" : "imported";
   } catch (error) {
     try {
-      engine.execute({ type: "FailSymbol", artifactId });
+      executeAsSystem(engine, { type: "FailSymbol", artifactId });
     } catch {
       // best effort: the import fails below regardless, staging residue is
       // removed by the ordinary symbol staging discipline at next startup
@@ -747,7 +767,7 @@ export function openImportSession(options: ImportBundleOptions): ImportSession {
       get engineImportId() { return engineImportId; },
       begin(): void {
         requirePhase("open");
-        const begin = requireOk(engine.execute({ type: "BeginImport", manifestDigest, counts: toImportCounts(manifest.counts) }));
+        const begin = requireOk(executeOrchestration(engine, { type: "BeginImport", manifestDigest, counts: toImportCounts(manifest.counts) }, options.actor));
         if (begin.importId === undefined) throw corrupt("BeginImport succeeded without an import id");
         engineImportId = begin.importId;
         phase = "began";
@@ -757,7 +777,7 @@ export function openImportSession(options: ImportBundleOptions): ImportSession {
         const record = customersById.get(customerId);
         if (record === undefined) throw invalid(`bundle has no customer ${customerId}`);
         if (steppedCustomers.has(customerId)) throw invalid(`customer ${customerId} was already imported`);
-        requireOk(engine.execute({ type: "ImportCustomer", record }));
+        requireOk(executeAsSystem(engine, { type: "ImportCustomer", record }));
         steppedCustomers.add(customerId);
       },
       importCase(caseId: CaseId): void {
@@ -765,7 +785,7 @@ export function openImportSession(options: ImportBundleOptions): ImportSession {
         const record = casesById.get(caseId);
         if (record === undefined) throw invalid(`bundle has no case ${caseId}`);
         if (steppedCases.has(caseId)) throw invalid(`case ${caseId} was already imported`);
-        requireOk(engine.execute({ type: "ImportCase", record }));
+        requireOk(executeAsSystem(engine, { type: "ImportCase", record }));
         steppedCases.add(caseId);
       },
       importGrant(grantId: GrantId): void {
@@ -773,7 +793,7 @@ export function openImportSession(options: ImportBundleOptions): ImportSession {
         const record = grantsById.get(grantId);
         if (record === undefined) throw invalid(`bundle has no grant ${grantId}`);
         if (steppedGrants.has(grantId)) throw invalid(`grant ${grantId} was already imported`);
-        requireOk(engine.execute({ type: "ImportGrant", record, ...(fingerprintMismatch ? { forcedState: "revoked" as const } : {}) }));
+        requireOk(executeAsSystem(engine, { type: "ImportGrant", record, ...(fingerprintMismatch ? { forcedState: "revoked" as const } : {}) }));
         steppedGrants.add(grantId);
       },
       stageDump(dumpId: DumpId): ImportDumpDisposition {
@@ -805,15 +825,15 @@ export function openImportSession(options: ImportBundleOptions): ImportSession {
           }
           if (digest === null || digest !== row.sha256) {
             if (digest !== null) vault.removeStaging(dumpId);
-            requireOk(engine.execute({ type: "ImportDumpStaged", record: mismatchTombstone(row) }));
+            requireOk(executeAsSystem(engine, { type: "ImportDumpStaged", record: mismatchTombstone(row) }));
             steppedDumps.add(dumpId);
             return "mismatch";
           }
-          requireOk(engine.execute({ type: "ImportDumpStaged", record: stagedRecord(row) }));
+          requireOk(executeAsSystem(engine, { type: "ImportDumpStaged", record: stagedRecord(row) }));
           steppedDumps.add(dumpId);
           return "staged";
         }
-        requireOk(engine.execute({ type: "ImportDumpStaged", record: tombstoneRecord(row, declared.phase) }));
+        requireOk(executeAsSystem(engine, { type: "ImportDumpStaged", record: tombstoneRecord(row, declared.phase) }));
         steppedDumps.add(dumpId);
         return declared.phase === "rejected" ? "tombstone-rejected" : "tombstone-deleted";
       },
@@ -848,17 +868,17 @@ export function openImportSession(options: ImportBundleOptions): ImportSession {
         let auditImported = 0;
         for (const event of rows.auditEvents) {
           if (event.dumpId !== null && !manifestById.has(event.dumpId)) continue; // references a dump left behind at export
-          requireOk(engine.execute({ type: "ImportAuditEvent", record: event }));
+          requireOk(executeAsSystem(engine, { type: "ImportAuditEvent", record: event }));
           auditImported += 1;
         }
-        requireOk(engine.execute({
+        requireOk(executeOrchestration(engine, {
           type: "FinishImport",
           importId,
           summary: {
             imported: { customers: rows.customers.length, cases: rows.cases.length, grants: rows.grants.length, dumps: manifest.dumps.length, auditEvents: auditImported },
             skipped: manifest.skipped.length,
           },
-        }));
+        }, options.actor));
         phase = "finished";
         cleanup();
       },
@@ -909,14 +929,14 @@ export function importBundle(options: ImportBundleOptions): ImportOutcome {
       const disposition = session.stageDump(row.dumpId);
       if (disposition === "staged") {
         counters.verified += 1;
-        requireOk(engine.execute({ type: "PromoteObject", dumpId: row.dumpId }));
-        requireOk(engine.execute({ type: "MarkQuarantined", dumpId: row.dumpId }));
-        const accepted = engine.execute({ type: "AcceptDump", dumpId: row.dumpId });
+        requireOk(executeAsSystem(engine, { type: "PromoteObject", dumpId: row.dumpId }));
+        requireOk(executeAsSystem(engine, { type: "MarkQuarantined", dumpId: row.dumpId }));
+        const accepted = executeAsSystem(engine, { type: "AcceptDump", dumpId: row.dumpId });
         if (accepted.ok) {
           counters.imported += 1;
         } else {
           if (accepted.error.code !== "inspection_outcome_mismatch") throw new DumpLedgerError(accepted.error.code, accepted.error.message);
-          requireOk(engine.execute({ type: "RejectDump", dumpId: row.dumpId }));
+          requireOk(executeAsSystem(engine, { type: "RejectDump", dumpId: row.dumpId }));
           counters.rejected += 1;
         }
       } else if (disposition === "tombstone-deleted") {

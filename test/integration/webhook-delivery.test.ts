@@ -117,7 +117,7 @@ test("AcceptDump produces exactly one signed feed-shaped webhook", async t => {
     method: "POST",
     url: "/api/v1/session",
     headers: { "content-type": "application/json" },
-    payload: JSON.stringify({ password: "local-password" }),
+    payload: JSON.stringify({ username: "root", password: "local-password" }),
   });
   assert.equal(login.statusCode, 200);
   const session = decodeSessionResponse(login.json(), "$");

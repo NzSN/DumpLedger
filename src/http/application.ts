@@ -1,3 +1,4 @@
+import type { AuditActor } from "../auth/actor.js";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
 import type { ByteReader } from "../symbols/identity.js";
@@ -96,12 +97,27 @@ function readerStream(reader: VaultReader): Readable {
 export class EngineHttpApplication implements HttpApplicationPort, WebhookApplicationPort {
   private readonly symbolVault: SymbolVault | undefined;
 
+  private interactiveActor: AuditActor | undefined;
+
   constructor(
     private readonly engine: DumpLedgerEngine,
     private readonly vault: Vault,
   ) {
     const candidate = vault as Partial<SymbolVault>;
     this.symbolVault = typeof candidate.openSymbol === "function" ? (candidate as SymbolVault) : undefined;
+  }
+
+  /** Binds the actor for nested engine commands in `fn`. Browser routes must pass the authenticated principal. */
+  usingActor<T>(actor: AuditActor, fn: () => T): T {
+    const previous = this.interactiveActor;
+    this.interactiveActor = actor;
+    try { return fn(); }
+    finally { this.interactiveActor = previous; }
+  }
+
+  private executeCommand(command: Parameters<DumpLedgerEngine["execute"]>[0]): ReturnType<DumpLedgerEngine["execute"]> {
+    const actor = this.interactiveActor;
+    return actor === undefined ? this.engine.execute(command) : this.engine.executeInteractive(command, actor);
   }
 
   customerDetail(customerIdText: string): CustomerDetailResponse | undefined {
@@ -127,7 +143,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   }
 
   createCustomer(displayName: string) {
-    const receipt = this.engine.execute({ type: "CreateCustomer", displayName });
+    const receipt = this.executeCommand({ type: "CreateCustomer", displayName });
     return receipt.ok && receipt.customerId !== undefined && receipt.customerNo !== undefined
       ? { ok: true as const, id: receipt.customerId, customerNo: receipt.customerNo }
       : { ok: false as const, code: receipt.ok ? "integrity_failure" : receipt.error.code };
@@ -136,7 +152,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   createCase(customerIdText: string, title: string) {
     let customerId;
     try { customerId = parseCustomerId(customerIdText); } catch { return { ok: false as const, code: "customer_not_found" }; }
-    const receipt = this.engine.execute({ type: "CreateCase", customerId, title });
+    const receipt = this.executeCommand({ type: "CreateCase", customerId, title });
     return receipt.ok && receipt.caseId !== undefined
       ? { ok: true as const, id: receipt.caseId }
       : { ok: false as const, code: receipt.ok ? "integrity_failure" : receipt.error.code };
@@ -145,7 +161,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   issueGrant(caseIdText: string, expiresAt: number, maxBytes: bigint, maxUploads?: number) {
     let caseId;
     try { caseId = parseCaseId(caseIdText); } catch { return { ok: false as const, code: "case_not_found" }; }
-    const receipt = this.engine.execute({
+    const receipt = this.executeCommand({
       type: "IssueGrant",
       caseId,
       expiresAt: new Date(expiresAt).toISOString(),
@@ -181,7 +197,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   }
 
   beginSymbolIngest(kind: SymbolKind) {
-    const receipt = this.engine.execute({ type: "IngestSymbol", kind });
+    const receipt = this.executeCommand({ type: "IngestSymbol", kind });
     return receipt.ok && receipt.artifactId !== undefined
       ? { ok: true as const, id: receipt.artifactId }
       : { ok: false as const, code: receipt.ok ? "integrity_failure" : receipt.error.code };
@@ -193,7 +209,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
       ...(input.version === undefined ? {} : { version: input.version }),
       ...(input.arch === undefined ? {} : { arch: input.arch }),
     };
-    const receipt = this.engine.execute(input.kind === "pdb"
+    const receipt = this.executeCommand(input.kind === "pdb"
       ? { type: "SealSymbol", artifactId: input.artifactId as never, kind: "pdb", debugFile: input.debugFile, debugId: input.debugId, byteSize: input.byteSize, sha256: input.sha256, ...annotations, ingestAuth: input.ingestAuth }
       : { type: "SealSymbol", artifactId: input.artifactId as never, kind: "exe", codeFile: input.codeFile, codeId: input.codeId, byteSize: input.byteSize, sha256: input.sha256, ...annotations, ingestAuth: input.ingestAuth });
     return receipt.ok && receipt.artifactId !== undefined
@@ -202,7 +218,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   }
 
   failSymbolIngest(artifactId: string) {
-    this.engine.execute({ type: "FailSymbol", artifactId: artifactId as never });
+    this.executeCommand({ type: "FailSymbol", artifactId: artifactId as never });
   }
 
   appendSymbolBytes(artifactIdText: string, chunk: Uint8Array): void {
@@ -240,7 +256,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   purgeSymbol(artifactIdText: string) {
     let artifactId;
     try { artifactId = parseSymbolArtifactId(artifactIdText); } catch { return { ok: false as const, code: "not_found" }; }
-    const receipt = this.engine.execute({ type: "PurgeSymbol", artifactId });
+    const receipt = this.executeCommand({ type: "PurgeSymbol", artifactId });
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 
@@ -256,14 +272,14 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   revokeGrant(grantIdText: string) {
     let grantId;
     try { grantId = parseGrantId(grantIdText); } catch { return { ok: false as const, code: "grant_invalid" }; }
-    const receipt = this.engine.execute({ type: "RevokeGrant", grantId });
+    const receipt = this.executeCommand({ type: "RevokeGrant", grantId });
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 
   setRetention(dumpIdText: string, purgeAt: string) {
     let dumpId;
     try { dumpId = parseDumpId(dumpIdText); } catch { return { ok: false as const, code: "not_found" }; }
-    const receipt = this.engine.execute({ type: "SetRetention", dumpId, purgeAt });
+    const receipt = this.executeCommand({ type: "SetRetention", dumpId, purgeAt });
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 
@@ -292,7 +308,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   openDownload(dumpIdText: string) {
     let dumpId;
     try { dumpId = parseDumpId(dumpIdText); } catch { return undefined; }
-    const authorized = this.engine.execute({ type: "AuthorizeDownload", dumpId });
+    const authorized = this.executeCommand({ type: "AuthorizeDownload", dumpId });
     if (!authorized.ok || authorized.dump === undefined) return undefined;
     const dump = authorized.dump;
     if (dump.phase !== "available" || !dump.downloadable || dump.byteSize === null) return undefined;
@@ -490,7 +506,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
     if (stored.length >= MAX_ANALYSES_PER_DUMP && !stored.some(report => sameAnalysisIdentity(report, request))) {
       return { ok: false, code: "invalid_transition" };
     }
-    const receipt = this.engine.execute({
+    const receipt = this.executeCommand({
       type: "RecordAnalysis",
       dumpId,
       analyzerName: request.analyzer.name,
@@ -512,7 +528,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
     try { dumpId = parseDumpId(dumpIdText); } catch { return { ok: false, code: "dump_not_found" }; }
     const stored = this.engine.listAnalyses(dumpId);
     if (stored.length >= MAX_ANALYSES_PER_DUMP && !stored.some(report => sameAnalysisIdentity(report, request))) return { ok: false, code: "invalid_transition" };
-    const receipt = this.engine.execute({ type: "RecordAnalysis", dumpId,
+    const receipt = this.executeCommand({ type: "RecordAnalysis", dumpId,
       analyzerName: request.analyzer.name, analyzerVersion: request.analyzer.version,
       kind: request.kind, inputSha256: request.inputSha256, outcome: request.outcome, summary: request.summary,
       ...(request.facts === undefined ? {} : { facts: request.facts }),
@@ -608,7 +624,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   transitionCase(caseIdText: string, action: CaseAction): CaseTransitionOutcome | undefined {
     let caseId;
     try { caseId = parseCaseId(caseIdText); } catch { return { ok: false, code: "case_not_found" }; }
-    const receipt = this.engine.execute({ type: action, caseId });
+    const receipt = this.executeCommand({ type: action, caseId });
     if (!receipt.ok || receipt.caseId === undefined) {
       return receipt.ok ? { ok: false, code: "integrity_failure" } : { ok: false, code: receipt.error.code };
     }

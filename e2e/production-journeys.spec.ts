@@ -117,9 +117,9 @@ test("(a) operator login, dashboard, customer, case, workflow, and grant issue",
   // An anonymous operator hitting an operator route lands on /login.
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "Operator sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
-  await page.getByLabel("Operator password").fill(state.password);
+  await page.getByLabel("Password").fill(state.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);

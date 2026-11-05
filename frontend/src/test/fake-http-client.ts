@@ -14,7 +14,7 @@
  * test that drifts out of the shell fails loudly instead of silently passing.
  */
 
-import type { SessionResponse } from "@dump-ledger/http-contracts";
+import type { SessionResponse, UserRoleName } from "@dump-ledger/http-contracts";
 import {
   HttpRequestError,
   type MutationRequest,
@@ -44,6 +44,9 @@ export interface RecordedCall {
 
 export interface FakeHttpClientOptions {
   readonly password?: string;
+  readonly role?: UserRoleName;
+  readonly setupRequired?: boolean;
+  readonly setupCode?: string;
 }
 
 /** Simulated session endpoint behavior under test control. */
@@ -64,6 +67,9 @@ export class FakeHttpClient implements SessionAwareHttpClient {
   readonly csrfToken = "test-session-csrf-token";
   readonly expiresAt = "2030-01-01T00:00:00.000Z";
   readonly password: string;
+  role: UserRoleName;
+  setupRequired: boolean;
+  readonly setupCode: string;
 
   readonly calls: RecordedCall[] = [];
 
@@ -72,11 +78,15 @@ export class FakeHttpClient implements SessionAwareHttpClient {
 
   constructor(options: FakeHttpClientOptions = {}) {
     this.password = options.password ?? "correct horse battery staple";
+    this.role = options.role ?? "admin";
+    this.setupRequired = options.setupRequired ?? false;
+    this.setupCode = options.setupCode ?? "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
   }
 
   /** Grants an authenticated session without any HTTP call (reload simulation). */
-  preAuthenticate(): void {
+  preAuthenticate(role?: UserRoleName): void {
     this.authenticated = true;
+    if (role !== undefined) this.role = role;
   }
 
   /** Simulates the server dropping the session (expired cookie). */
@@ -111,7 +121,18 @@ export class FakeHttpClient implements SessionAwareHttpClient {
 
   private sessionResponse(): SessionResponse {
     if (!this.authenticated) return { authenticated: false };
-    return { authenticated: true, csrfToken: this.csrfToken, expiresAt: this.expiresAt };
+    return {
+      authenticated: true,
+      csrfToken: this.csrfToken,
+      expiresAt: this.expiresAt,
+      user: {
+        id: "user_TEST",
+        username: "root",
+        displayName: "Root",
+        role: this.role,
+        mustChangePassword: false,
+      },
+    };
   }
 
   private error(status: number, message: string, path: string): HttpRequestError {
@@ -125,6 +146,9 @@ export class FakeHttpClient implements SessionAwareHttpClient {
 
   async query<T>(request: QueryRequest<T>): Promise<T> {
     this.record({ kind: "query", method: "GET", path: request.path });
+    if (request.path === "/api/v1/setup") {
+      return { required: this.setupRequired } as T;
+    }
     if (request.path !== "/api/v1/session") {
       throw new Error(`FakeHttpClient: unexpected query ${request.path}`);
     }
@@ -153,12 +177,33 @@ export class FakeHttpClient implements SessionAwareHttpClient {
       ...(csrf === undefined ? {} : { csrfToken: csrf }),
     });
 
+    if (request.path === "/api/v1/setup" && request.method === "POST") {
+      const body = request.body as { readonly setupCode?: unknown; readonly password?: unknown; readonly displayName?: unknown } | undefined;
+      if (!this.setupRequired) {
+        throw this.error(409, "That action is not allowed from the current state.", request.path);
+      }
+      if (body?.setupCode !== this.setupCode) {
+        throw this.error(401, "Authentication is required.", request.path);
+      }
+      if (typeof body?.password !== "string" || body.password.length < 12) {
+        throw this.error(400, "The request was malformed.", request.path);
+      }
+      this.setupRequired = false;
+      this.authenticated = true;
+      return this.sessionResponse() as T;
+    }
+
     if (request.path !== "/api/v1/session") {
       throw new Error(`FakeHttpClient: unexpected mutate ${request.method} ${request.path}`);
     }
 
     if (request.method === "POST") {
       const password = (request.body as { readonly password?: unknown } | undefined)?.password;
+      const username = (request.body as { readonly username?: unknown } | undefined)?.username;
+      if (username !== "root") {
+        this.fireSessionExpired();
+        throw this.error(401, "The operator password is incorrect.", request.path);
+      }
       if (password === this.password) {
         this.authenticated = true;
         return this.sessionResponse() as T;

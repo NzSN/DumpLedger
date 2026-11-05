@@ -10,6 +10,7 @@ import { randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ExportSummary, ImportStatus } from "@dump-ledger/http-contracts";
+import type { AuditActor } from "../auth/actor.js";
 import { DumpLedgerError } from "../domain/errors.js";
 import type { DumpLedgerEngine } from "../engine/dump-ledger-engine.js";
 import type { Vault } from "../vault/vault.js";
@@ -143,11 +144,17 @@ export class TransferManager {
   }
 
   /** Starts an import job; the job view resolves when the import finishes (or fails). */
-  startImport(bundlePath: string): Promise<ImportJob> {
+  startImport(bundlePath: string, actor?: AuditActor): Promise<ImportJob> {
     const importId = this.#claim("import");
     this.#imports.set(importId, { importId, status: "running", verified: 0, imported: 0, rejected: 0, skipped: 0, error: null });
     try {
-      const outcome = importBundle({ engine: this.#engine, vault: this.#vault, bundlePath, workDir: this.#exportsDir });
+      const outcome = importBundle({
+        engine: this.#engine,
+        vault: this.#vault,
+        bundlePath,
+        workDir: this.#exportsDir,
+        ...(actor === undefined ? {} : { actor }),
+      });
       const job: ImportJob = {
         importId,
         status: outcome.status,

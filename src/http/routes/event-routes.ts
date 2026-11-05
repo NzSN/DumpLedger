@@ -34,7 +34,7 @@ export function registerEventRoutes(server: FastifyInstance, ctx: RouteContext):
   const { options } = ctx;
 
   server.get("/api/v1/events", async (request, reply) => {
-    if (authorizeSessionOrAnalyzer(request, reply, options) === undefined) return reply;
+    if (authorizeSessionOrAnalyzer(request, reply, options, "event.read") === undefined) return reply;
     let params;
     try {
       params = decodeEventFeedParams((request.query ?? {}) as Record<string, string | readonly string[] | undefined>);

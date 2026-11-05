@@ -9,6 +9,8 @@ import type { AnalysisOutcome, ImportCounts, ImportSummary, LifecycleCommand } f
 import { CryptoEntropy, NoFailpoints, RandomIds, SystemClock, type Clock, type EntropySource, type FailpointPort } from "./dependencies.js";
 import type { InspectionPort } from "./inspection-port.js";
 import type { BackupInventory, DumpLedgerProjection, StoredAnalysisReport, StoredSymbolArtifact, TransitionReceipt, TransitionSuccess } from "./projection.js";
+import type { AuditActor } from "../auth/actor.js";
+import { auditActorRecord } from "../auth/actor.js";
 import type { WebhookStorage } from "../webhooks/storage.js";
 
 export { DeterministicClock, DeterministicEntropy, DeterministicIds, ScriptedFailpoints } from "./dependencies.js";
@@ -43,6 +45,9 @@ export interface AuditFeedPage {
 
 export interface DumpLedgerEngine {
   execute(command: LifecycleCommand): TransitionReceipt;
+  /** Interactive or named-actor path. Background `execute` stays unattributed for pre-existing callers. */
+  executeInteractive(command: LifecycleCommand, actor: AuditActor): TransitionReceipt;
+  hasDomainHistory(): boolean;
   grantKeyFingerprint(): string;
   /** Bounded symbol-artifact lookup by the identity pair `kind` resolves by (docs/symbols-design.md). */
   findSymbolArtifact(name: string, id: string, kind: SymbolArtifactKind): StoredSymbolArtifact | undefined;
@@ -191,6 +196,12 @@ class Engine implements DumpLedgerEngine {
       return {ok:false, action:command.type, error:{code:"storage_unavailable",message:"a durable operation failed"}};
     }
   }
+  executeInteractive(command: LifecycleCommand, actor: AuditActor): TransitionReceipt {
+    this.ledger.setAuditActor(auditActorRecord(actor));
+    try { return this.execute(command); }
+    finally { this.ledger.setAuditActor(undefined); }
+  }
+  hasDomainHistory(): boolean { return this.ledger.hasDomainHistory(); }
   snapshot(): DumpLedgerProjection { return this.ledger.snapshot(); }
   findSymbolArtifact(name: string, id: string, kind: SymbolArtifactKind): StoredSymbolArtifact | undefined { return this.ledger.findSymbolArtifact(name, id, kind); }
   findSymbolArtifactByStorePath(name: string, id: string): StoredSymbolArtifact | undefined { return this.ledger.findSymbolArtifactByStorePath(name, id); }

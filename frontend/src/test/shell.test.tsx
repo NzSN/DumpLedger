@@ -68,6 +68,7 @@ describe("Gentelella operator shell", () => {
       "Dumps",
       "Operations",
       "Symbols",
+      "Users",
     ]);
     // Group labels are presentation-only `.nav-label` text.
     expect([...nav.querySelectorAll(".nav-label")].map((label) => label.textContent)).toEqual([

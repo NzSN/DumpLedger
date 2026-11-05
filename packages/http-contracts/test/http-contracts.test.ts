@@ -219,11 +219,16 @@ describe("error envelope (7.1)", () => {
 });
 
 describe("authentication (7.2)", () => {
-  const session: SessionResponse = { authenticated: true, csrfToken: "csrf-abc-123", expiresAt: LATER };
+  const session: SessionResponse = {
+    authenticated: true,
+    csrfToken: "csrf-abc-123",
+    expiresAt: LATER,
+    user: { id: "user_TEST", username: "root", displayName: "Root", role: "admin", mustChangePassword: false },
+  };
   const loggedOut: SessionResponse = { authenticated: false };
 
   it("round-trips the login request", () => {
-    const request: LoginRequest = { password: "correct horse battery staple" };
+    const request: LoginRequest = { username: "root", password: "correct horse battery staple" };
     assert.deepEqual(roundTripJson(request, encodeLoginRequest, decodeLoginRequest), request);
   });
   it("round-trips an authenticated session and an unauthenticated session", () => {
@@ -231,7 +236,7 @@ describe("authentication (7.2)", () => {
     assert.deepEqual(roundTripJson(loggedOut, encodeSessionResponse, decodeSessionResponse), loggedOut);
   });
   it("rejects an authenticated session missing csrfToken or expiresAt", () => {
-    expectDecodeError(() => decodeSessionResponse({ authenticated: true, csrfToken: "t" }, "$"), /missing required field/);
+    expectDecodeError(() => decodeSessionResponse({ authenticated: true, csrfToken: "t", expiresAt: LATER }, "$"), /missing required field/);
     expectDecodeError(() => decodeSessionResponse({ authenticated: true, expiresAt: LATER }, "$"), /missing required field/);
   });
   it("rejects an unauthenticated session that carries a token or expiry", () => {
@@ -244,7 +249,7 @@ describe("authentication (7.2)", () => {
     expectDecodeError(() => decodeLoginRequest({ password: "ok", remember: true }, "$"), /unexpected field/);
   });
   it("rejects a whitespace-bearing csrf token", () => {
-    expectDecodeError(() => decodeSessionResponse({ authenticated: true, csrfToken: "a b", expiresAt: LATER }, "$"), /malformed/);
+    expectDecodeError(() => decodeSessionResponse({ authenticated: true, csrfToken: "a b", expiresAt: LATER, user: session.user }, "$"), /malformed/);
   });
 });
 

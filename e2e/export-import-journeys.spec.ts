@@ -262,8 +262,8 @@ async function stopInstance(handle: InstanceHandle | undefined): Promise<void> {
 async function signInAsOperator(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "Operator sign in" })).toBeVisible();
-  await page.getByLabel("Operator password").fill(state.password);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByLabel("Password").fill(state.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 }

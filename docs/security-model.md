@@ -15,7 +15,7 @@ or downloadable trusted artifact.
 ## Current security implementation status
 
 Implemented and tested in the current TypeScript 7 baseline are keyed grant
-digests, one-time/expiring/case-bound grants, cryptographic IDs and session
+digests, named local users in `auth.sqlite`, one-time/expiring/case-bound grants, cryptographic IDs and session
 tokens, CSRF checks, secure cookie options, restrictive response headers,
 streamed byte limits, bounded concurrent-upload admission, bounded
 process-local rate limits for login and grant verification, opaque vault paths,

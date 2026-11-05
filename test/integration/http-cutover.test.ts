@@ -63,7 +63,7 @@ async function loginJson(server: ReturnType<typeof buildHttpServer>): Promise<{ 
     method: "POST",
     url: "/api/v1/session",
     headers: { "content-type": "application/json" },
-    payload: JSON.stringify({ password: "local-password" }),
+    payload: JSON.stringify({ username: "root", password: "local-password" }),
   });
   assert.equal(response.statusCode, 200);
   decodeSessionResponse(response.json(), "$");
@@ -78,7 +78,7 @@ const FULL_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; conne
 test("the React shell is served at every final browser route with security headers", async t => {
   const { server, cleanup } = await makeFixture();
   t.after(cleanup);
-  const browserRoutes = ["/", "/login", "/upload", "/customers", "/customers/customer-1", "/cases", "/dumps", "/operations", "/symbols", "/cases/case-1", "/dumps/dump-1"];
+  const browserRoutes = ["/", "/login", "/setup", "/upload", "/customers", "/customers/customer-1", "/cases", "/dumps", "/operations", "/symbols", "/users", "/cases/case-1", "/dumps/dump-1"];
   for (const route of browserRoutes) {
     const response = await server.inject({ method: "GET", url: route });
     assert.equal(response.statusCode, 200, `${route} should serve the shell`);

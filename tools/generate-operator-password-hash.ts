@@ -1,54 +1,15 @@
-import { emitKeypressEvents } from "node:readline";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { readConfirmedHiddenPassword } from "../src/auth/hidden-password.js";
 import { hashOperatorPassword } from "../src/auth/sessions.js";
 
-interface Keypress {
-  readonly ctrl?: boolean;
-  readonly meta?: boolean;
-  readonly name?: string;
-}
-
-function hiddenLine(prompt: string): Promise<string> {
-  process.stderr.write(prompt);
-  return new Promise((resolveLine, reject) => {
-    let value = "";
-    const finish = (result: { readonly value?: string; readonly error?: Error }): void => {
-      process.stdin.removeListener("keypress", onKeypress);
-      process.stderr.write("\n");
-      if (result.error !== undefined) reject(result.error);
-      else resolveLine(result.value ?? "");
-    };
-    const onKeypress = (text: string | undefined, key: Keypress): void => {
-      if (key.ctrl === true && (key.name === "c" || key.name === "d")) {
-        finish({ error: new Error("password generation cancelled") });
-      } else if (key.name === "return" || key.name === "enter") {
-        finish({ value });
-      } else if (key.name === "backspace") {
-        value = Array.from(value).slice(0, -1).join("");
-      } else if (text !== undefined && key.ctrl !== true && key.meta !== true && key.name !== "escape") {
-        value += text;
-      }
-    };
-    process.stdin.on("keypress", onKeypress);
-  });
-}
-
 async function interactivePassword(): Promise<string> {
-  emitKeypressEvents(process.stdin);
-  const wasRaw = process.stdin.isRaw;
-  process.stdin.setRawMode(true);
-  process.stdin.resume();
-  try {
-    const password = await hiddenLine("Operator password (input hidden): ");
-    const confirmation = await hiddenLine("Confirm operator password: ");
-    if (password !== confirmation) throw new Error("operator passwords do not match");
-    return password;
-  } finally {
-    process.stdin.setRawMode(wasRaw);
-    process.stdin.pause();
-  }
+  return readConfirmedHiddenPassword({
+    prompt: "Operator password (input hidden): ",
+    confirmPrompt: "Confirm operator password: ",
+    mismatchMessage: "operator passwords do not match",
+  });
 }
 
 async function pipedPassword(): Promise<string> {

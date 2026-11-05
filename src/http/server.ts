@@ -38,6 +38,7 @@ import type { TransferManager } from "../transfer/manager.js";
 import type { RuntimeJobSnapshot } from "./runtime-jobs.js";
 import { registerAnalysisRoutes } from "./routes/analysis-routes.js";
 import { registerAuthRoutes } from "./routes/auth-routes.js";
+import { registerUserRoutes } from "./routes/user-routes.js";
 import { registerCaseRoutes } from "./routes/case-routes.js";
 import type { RouteContext } from "./routes/common.js";
 import { registerCustomerRoutes } from "./routes/customer-routes.js";
@@ -49,6 +50,7 @@ import { registerOperationRoutes } from "./routes/operation-routes.js";
 import { registerTransferRoutes } from "./routes/transfer-routes.js";
 import { registerUploadRoutes } from "./routes/upload-routes.js";
 import { registerWebhookRoutes } from "./routes/webhook-routes.js";
+import type { AuditActor } from "../auth/actor.js";
 import type { ByteReader } from "../symbols/identity.js";
 import { registerSymbolRoutes } from "./routes/symbol-routes.js";
 import { registerSymbolAdminRoutes } from "./routes/symbol-admin-routes.js";
@@ -88,6 +90,8 @@ export type AnalysisRecordOutcome =
  * whole ledger projection to the browser (design section 10).
  */
 export interface HttpApplicationPort {
+  /** Binds the actor for nested engine commands in `fn`. */
+  usingActor<T>(actor: AuditActor, fn: () => T): T;
   createCustomer(displayName: string): MutationResult;
   customerDetail(customerId: string): CustomerDetailResponse | undefined;
   createCase(customerId: string, title: string): MutationResult;
@@ -289,6 +293,7 @@ export function buildHttpServer(options: HttpServerOptions): FastifyInstance {
   // Shared per-server state for every /api/v1 route module.
   const ctx: RouteContext = { options, now, upload, uploadAdmission, loginRateLimiter, uploadGrantRateLimiter };
   registerAuthRoutes(server, ctx);
+  registerUserRoutes(server, ctx);
   registerCustomerRoutes(server, ctx);
   registerCaseRoutes(server, ctx);
   registerGrantRoutes(server, ctx);

@@ -11,7 +11,7 @@ export class EngineUploadLifecycle implements UploadLifecyclePort {
   constructor(private readonly engine: DumpLedgerEngine) {}
 
   begin(input: { readonly grantSecret: string; readonly originalName: string }) {
-    const receipt = this.engine.execute({ type: "BeginUpload", ...input });
+    const receipt = this.engine.executeInteractive({ type: "BeginUpload", ...input }, { kind: "upload_grant" });
     if (!receipt.ok || receipt.dumpId === undefined || receipt.maxBytes === undefined) {
       return { ok: false as const, code: receipt.ok ? "integrity_failure" : receipt.error.code };
     }
@@ -21,14 +21,14 @@ export class EngineUploadLifecycle implements UploadLifecyclePort {
   seal(input: { readonly dumpId: string; readonly byteSize: bigint; readonly sha256: string }) {
     let dumpId;
     try { dumpId = parseDumpId(input.dumpId); } catch { return { ok: false as const, code: "invalid_dump" }; }
-    const receipt = this.engine.execute({ type: "SealUpload", dumpId, byteSize: input.byteSize, sha256: input.sha256 });
+    const receipt = this.engine.executeInteractive({ type: "SealUpload", dumpId, byteSize: input.byteSize, sha256: input.sha256 }, { kind: "upload_grant" });
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 
   fail(input: { readonly dumpId: string; readonly reason: string }) {
     let dumpId;
     try { dumpId = parseDumpId(input.dumpId); } catch { return { ok: false as const, code: "invalid_dump" }; }
-    const receipt = this.engine.execute({ type: "FailUpload", dumpId });
+    const receipt = this.engine.executeInteractive({ type: "FailUpload", dumpId }, { kind: "upload_grant" });
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 }
@@ -60,18 +60,18 @@ export class EngineUploadPostProcessor implements UploadPostProcessor {
     if (dump.phase === "available" || dump.phase === "rejected") return dump.phase;
     if (dump.phase === "sealed") {
       if (dump.blobState === "staging") {
-        this.requireSuccess(this.engine.execute({ type: "PromoteObject", dumpId }));
+        this.requireSuccess(this.engine.executeInteractive({ type: "PromoteObject", dumpId }, { kind: "system" }));
       }
-      this.requireSuccess(this.engine.execute({ type: "MarkQuarantined", dumpId }));
+      this.requireSuccess(this.engine.executeInteractive({ type: "MarkQuarantined", dumpId }, { kind: "system" }));
       dump = this.engine.snapshot().dumps.find(candidate => candidate.dumpId === dumpId);
     }
     if (dump?.phase !== "quarantined") throw new Error(`post-processing cannot resume from ${dump?.phase ?? "missing"}`);
-    const accepted = this.engine.execute({ type: "AcceptDump", dumpId });
+    const accepted = this.engine.executeInteractive({ type: "AcceptDump", dumpId }, { kind: "system" });
     if (accepted.ok) return "available";
     if (accepted.error.code !== "inspection_outcome_mismatch") {
       this.requireSuccess(accepted);
     }
-    this.requireSuccess(this.engine.execute({ type: "RejectDump", dumpId }));
+    this.requireSuccess(this.engine.executeInteractive({ type: "RejectDump", dumpId }, { kind: "system" }));
     return "rejected";
   }
 

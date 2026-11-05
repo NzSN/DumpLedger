@@ -17,6 +17,7 @@ import {
   decodeDeleteExportResponse,
   decodeDumpDetailResponse,
   decodeErrorResponse,
+  decodeEventFeedResponse,
   decodeImportProgressResponse,
   decodeListExportsResponse,
   decodeSessionResponse,
@@ -101,7 +102,7 @@ async function loginJson(server: ReturnType<typeof buildHttpServer>): Promise<{ 
     method: "POST",
     url: "/api/v1/session",
     headers: { "content-type": "application/json" },
-    payload: JSON.stringify({ password: "local-password" }),
+    payload: JSON.stringify({ username: "root", password: "local-password" }),
   });
   assert.equal(response.statusCode, 200);
   const session = decodeSessionResponse(response.json(), "$");
@@ -234,6 +235,8 @@ test("a second transfer job conflicts (409) while one is running", async t => {
   const backupGate = new Promise<void>(resolve => { releaseBackup = resolve; });
   const { server, cleanup } = await makeFixture(engine => ({
     execute: command => engine.execute(command),
+    executeInteractive: (command, actor) => engine.executeInteractive(command, actor),
+    hasDomainHistory: () => engine.hasDomainHistory(),
     grantKeyFingerprint: () => engine.grantKeyFingerprint(),
     grantQuota: secret => engine.grantQuota(secret),
     findSymbolArtifact: (name, id, kind) => engine.findSymbolArtifact(name, id, kind),
@@ -357,6 +360,43 @@ test("import round trip over HTTP: A exports, B imports by path and serves the d
     { verified: progress.verified, imported: progress.imported, rejected: progress.rejected, skipped: progress.skipped },
     { verified: 1, imported: 1, rejected: 0, skipped: 0 },
   );
+
+  const beginEvents = await b.server.inject({
+    method: "GET",
+    url: "/api/v1/events?actions=BeginImport,FinishImport,ImportCustomer,CreateCustomer",
+    headers: { cookie: authB.cookie },
+  });
+  assert.equal(beginEvents.statusCode, 200);
+  const feed = decodeEventFeedResponse(beginEvents.json(), "$");
+  const beginImport = feed.events.find(event => event.action === "BeginImport");
+  const finishImport = feed.events.find(event => event.action === "FinishImport");
+  const importCustomer = feed.events.find(event => event.action === "ImportCustomer");
+  const historicalCreate = feed.events.find(event => event.action === "CreateCustomer");
+  assert.ok(beginImport);
+  assert.ok(finishImport);
+  const beginActor = (beginImport.detail as { actor?: { kind?: string; label?: string; userId?: string } }).actor;
+  const finishActor = (finishImport.detail as { actor?: { kind?: string; label?: string } }).actor;
+  assert.equal(beginActor?.kind, "user");
+  assert.equal(beginActor?.label, "root");
+  assert.equal(finishActor?.kind, "user");
+  assert.equal(finishActor?.label, "root");
+  assert.equal((importCustomer?.detail as { actor?: { kind?: string } } | undefined)?.actor?.kind, "system");
+  const historicalActor = (historicalCreate?.detail as { actor?: { kind?: string; userId?: string } } | undefined)?.actor;
+  assert.equal(historicalActor?.kind, "user");
+  assert.notEqual(historicalActor?.userId, beginActor?.userId);
+
+  const bundleBytes = readFileSync(bundlePath);
+  const bundleText = bundleBytes.toString("latin1");
+  const dummySetupToken = Buffer.alloc(32, 0x11).toString("base64url");
+  const dummySessionCookie = "dump_ledger_session=sess_" + "c".repeat(48);
+  const passwordHash = await hashOperatorPassword("local-password");
+  const secretAbsent = (needle: string): boolean => bundleText.includes(needle);
+  assert.equal(secretAbsent("auth.sqlite"), false, "export bundle must not contain operator secrets");
+  assert.equal(secretAbsent("scrypt$"), false, "export bundle must not contain operator secrets");
+  assert.equal(secretAbsent("scrypt-v2$"), false, "export bundle must not contain operator secrets");
+  assert.equal(secretAbsent(dummySetupToken), false, "export bundle must not contain operator secrets");
+  assert.equal(secretAbsent(dummySessionCookie), false, "export bundle must not contain operator secrets");
+  assert.equal(secretAbsent(passwordHash), false, "export bundle must not contain operator secrets");
 
   // B now serves the imported case and dump detail JSON, and the raw bytes
   const caseDetail = await b.server.inject({ method: "GET", url: `/api/v1/cases/${caseId}`, headers: { cookie: authB.cookie } });

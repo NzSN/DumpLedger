@@ -63,7 +63,7 @@ describe("router-level error element (route render failures)", () => {
 
     const healthyRouter = createMemoryRouter([...appRouteObjects], { initialEntries: ["/login"] });
     const { rerender } = render(<App client={fake} router={healthyRouter} />);
-    expect(await screen.findByRole("heading", { name: "Operator sign in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
   });
 });
 

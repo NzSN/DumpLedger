@@ -72,7 +72,7 @@ export class OperatorFakeHttpClient extends FakeHttpClient {
   }
 
   override async query<T>(request: QueryRequest<T>): Promise<T> {
-    if (request.path === "/api/v1/session") return super.query(request);
+    if (request.path === "/api/v1/session" || request.path === "/api/v1/setup") return super.query(request);
     const call: OperatorRequest = {
       method: "GET",
       path: request.path,
@@ -88,7 +88,7 @@ export class OperatorFakeHttpClient extends FakeHttpClient {
   }
 
   override async mutate<T>(request: MutationRequest<T>): Promise<T> {
-    if (request.path === "/api/v1/session") return super.mutate(request);
+    if (request.path === "/api/v1/session" || request.path === "/api/v1/setup") return super.mutate(request);
     const call: OperatorRequest = {
       method: request.method,
       path: request.path,

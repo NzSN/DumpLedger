@@ -5,8 +5,8 @@
  *
  * The expected order is derived from the rendered shell (and cross-checked in
  * a real browser by the verifier screenshot harness): skip link, sidebar brand,
- * the six grouped sidebar links, the topbar sidebar toggle, the Theme select,
- * then Sign out — before any page-content links.
+ * the seven grouped sidebar links (including admin Users), the topbar sidebar
+ * toggle, the Theme select, then Sign out — before any page-content links.
  */
 
 import { describe, expect, it } from "vitest";
@@ -62,18 +62,21 @@ describe("keyboard navigation", () => {
     await user.tab();
     capture();
     expect(order[7]).toBe("Symbols");
+    await user.tab();
+    capture();
+    expect(order[8]).toBe("Users");
 
     // The topbar toggle (desktop label in jsdom: no matchMedia → desktop),
     // then the native Theme select, then Sign out.
     await user.tab();
     capture();
-    expect(order[8]).toBe("Collapse sidebar");
+    expect(order[9]).toBe("Collapse sidebar");
     await user.tab();
     capture();
-    expect(order[9]).toBe("Theme");
+    expect(order[10]).toBe("Theme");
     await user.tab();
     capture();
-    expect(order[10]).toBe("Sign out");
+    expect(order[11]).toBe("Sign out");
 
     // The whole shell — skip link through Sign out — is reachable before the
     // page content; the shell test file covers the landmarks themselves.
@@ -85,7 +88,7 @@ describe("keyboard navigation", () => {
     renderWeb(fake, { initialEntries: ["/login"] });
 
     // autoFocus lands keyboard users on the password field.
-    const password = screen.getByLabelText("Operator password");
+    const password = screen.getByLabelText("Password");
     expect(document.activeElement).toBe(password);
 
     await user.keyboard("correct horse battery staple");
@@ -99,7 +102,7 @@ describe("keyboard navigation", () => {
     const user = userEvent.setup();
     renderWeb(fake, { initialEntries: ["/login"] });
 
-    const password = screen.getByLabelText("Operator password");
+    const password = screen.getByLabelText("Password");
     await user.type(password, "wrong password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 

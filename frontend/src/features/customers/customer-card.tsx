@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { CaseSummary, CustomerSummary } from "@dump-ledger/http-contracts";
+import { usePermission } from "../../app/SessionProvider";
 import { CreateCaseForm } from "./customer-forms";
 import { formatCustomerLabel } from "../../shared/format";
 
@@ -19,6 +20,7 @@ export interface CustomerCardProps {
 }
 
 export function CustomerCard({ customer, onCaseCreated }: CustomerCardProps): ReactNode {
+  const canMutateCases = usePermission("case.mutate");
   return (
     <section className="customer-card">
       <div>
@@ -28,11 +30,13 @@ export function CustomerCard({ customer, onCaseCreated }: CustomerCardProps): Re
         </Link>
         <div className="cell-mono subtle-id">{customer.customerId}</div>
       </div>
-      <CreateCaseForm
-        customerId={customer.customerId}
-        customerName={customer.displayName}
-        onCreated={onCaseCreated}
-      />
+      {canMutateCases ? (
+        <CreateCaseForm
+          customerId={customer.customerId}
+          customerName={customer.displayName}
+          onCreated={onCaseCreated}
+        />
+      ) : null}
     </section>
   );
 }

@@ -137,9 +137,17 @@ See [security-model.md](security-model.md) for transport and deployment controls
 
 | Method | Path | Access | Success | Purpose |
 |---|---|---|---|---|
+| GET | `/api/v1/setup` | Public | 200 | Whether initial setup is required |
+| POST | `/api/v1/setup` | Public | 200 | Create root with the one-time setup code |
 | GET | `/api/v1/session` | Public | 200 | Inspect session |
-| POST | `/api/v1/session` | Public | 200 | Log in |
+| POST | `/api/v1/session` | Public | 200 | Log in with username and password |
 | DELETE | `/api/v1/session` | Mutation | 204 | Log out |
+| PUT | `/api/v1/session/password` | Mutation | 200 | Change the signed-in user's password |
+| GET | `/api/v1/users` | Admin | 200 | List users |
+| POST | `/api/v1/users` | Admin mutation | 201 | Create a user with a temporary password |
+| PATCH | `/api/v1/users/:userId` | Admin mutation | 200 | Change display name, role, or enabled |
+| PUT | `/api/v1/users/:userId/password` | Admin mutation | 200 | Reset a password |
+| POST | `/api/v1/users/:userId/revoke-sessions` | Admin mutation | 204 | Revoke that user's sessions |
 | GET | `/api/v1/dashboard` | Session | 200 | Counts and summaries |
 | POST | `/api/v1/customers` | Mutation | 201 | Create customer |
 | GET | `/api/v1/customers/:customerId` | Session | 200 | Customer and cases |
@@ -185,7 +193,12 @@ drives purge.
 
 ## Sessions
 
-`POST /api/v1/session` accepts `{ "password": "..." }` (1–1024 characters).
+`POST /api/v1/session` accepts `{ "username": "...", "password": "..." }`.
+Usernames are ASCII (`A-Z`, `a-z`, digits, `.`, `_`, `-`) and compared in
+lowercase. New passwords are at least 12 characters. An authenticated session
+also includes `user` (`id`, `username`, `displayName`, `role`,
+`mustChangePassword`). `GET /api/v1/setup` returns `{ "required": true|false }`
+and nothing else.
 On success it sets the session cookie and returns:
 
 ```json

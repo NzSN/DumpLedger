@@ -144,7 +144,7 @@ async function makeFixture(options: { readonly ingestTokenHash?: Buffer } = {}) 
     method: "POST",
     url: "/api/v1/session",
     headers: { "content-type": "application/json" },
-    payload: JSON.stringify({ password: "local-password" }),
+    payload: JSON.stringify({ username: "root", password: "local-password" }),
   });
   assert.equal(login.statusCode, 200);
   const cookie = (login.headers["set-cookie"] as string).split(";")[0]!;

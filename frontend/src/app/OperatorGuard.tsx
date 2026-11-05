@@ -15,6 +15,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 import { useSession } from "./SessionProvider";
+import { PasswordChangeRequired } from "../features/auth/PasswordChangeRequired";
 import { OperatorLayout } from "./layouts";
 import { errorText } from "../shared/http-client";
 import { Notice } from "../shared/components/notice";
@@ -73,6 +74,9 @@ export function OperatorGuard(): ReactNode {
     };
   }, [session.status, bootstrap, attempt]);
 
+  if (session.status === "authenticated" && session.user.mustChangePassword) {
+    return <PasswordChangeRequired />;
+  }
   if (session.status === "authenticated") {
     return <OperatorLayout />;
   }

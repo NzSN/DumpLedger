@@ -14,6 +14,7 @@ import {
   authorizeSessionOrAnalyzerMutation,
   contractErrorFor,
   decodeJsonRequest,
+  requestActor,
   sendError,
 } from "../contracts/json.js";
 import type { RouteContext } from "./common.js";
@@ -47,7 +48,7 @@ export function registerAnalysisRoutes(server: FastifyInstance, ctx: RouteContex
   const { options } = ctx;
 
   server.get("/api/v2/capabilities", async (request, reply) => {
-    if (authorizeSessionOrAnalyzer(request, reply, options) === undefined) return reply;
+    if (authorizeSessionOrAnalyzer(request, reply, options, "analysis.read") === undefined) return reply;
     return { richReports: options.application.recordRichAnalysis === undefined || options.application.richAnalysis === undefined ? null : { schemaVersion: 2, maxReportBytes: MAX_RICH_REPORT_BYTES, maxRequestBytes: MAX_RICH_ANALYSIS_REQUEST_BYTES } };
   });
 
@@ -56,7 +57,8 @@ export function registerAnalysisRoutes(server: FastifyInstance, ctx: RouteContex
     if (options.application.recordRichAnalysis === undefined || options.application.richAnalysis === undefined) return sendError(reply, "not_found");
     const decoded = decodeJsonRequest(request, decodeRecordRichAnalysisRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
-    const outcome = options.application.recordRichAnalysis(request.params.dumpId, decoded.value);
+    const actor = requestActor(request, options.sessions, { kind: "service", label: "analyzer" });
+    const outcome = options.application.usingActor(actor, () => options.application.recordRichAnalysis!(request.params.dumpId, decoded.value));
     if (!outcome.ok) return sendError(reply, contractErrorFor(outcome.code));
     const report = options.application.richAnalysis(request.params.dumpId, outcome.report.analysisId);
     if (report === undefined) return sendError(reply, "integrity_failure");
@@ -64,7 +66,7 @@ export function registerAnalysisRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.get<{ Params: { dumpId: string; analysisId: string } }>("/api/v2/dumps/:dumpId/analyses/:analysisId", async (request, reply) => {
-    if (authorizeSessionOrAnalyzer(request, reply, options) === undefined) return reply;
+    if (authorizeSessionOrAnalyzer(request, reply, options, "analysis.read") === undefined) return reply;
     const report = options.application.richAnalysis?.(request.params.dumpId, request.params.analysisId);
     if (report === undefined) return sendError(reply, "not_found");
     return reply.type("application/json; charset=utf-8").send(encodeRichAnalysisReport(report));
@@ -74,7 +76,8 @@ export function registerAnalysisRoutes(server: FastifyInstance, ctx: RouteContex
     if (authorizeSessionOrAnalyzerMutation(request, reply, options) === undefined) return reply;
     const decoded = decodeJsonRequest(request, decodeRecordAnalysisRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
-    const outcome = options.application.recordAnalysis(request.params.dumpId, decoded.value);
+    const actor = requestActor(request, options.sessions, { kind: "service", label: "analyzer" });
+    const outcome = options.application.usingActor(actor, () => options.application.recordAnalysis(request.params.dumpId, decoded.value));
     if (!outcome.ok) return sendError(reply, contractErrorFor(outcome.code));
     return reply
       .code(outcome.replayed ? 200 : 201)
@@ -83,7 +86,7 @@ export function registerAnalysisRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.get<{ Params: { dumpId: string } }>("/api/v1/dumps/:dumpId/analyses", async (request, reply) => {
-    if (authorizeSessionOrAnalyzer(request, reply, options) === undefined) return reply;
+    if (authorizeSessionOrAnalyzer(request, reply, options, "analysis.read") === undefined) return reply;
     const response = options.application.listAnalyses(request.params.dumpId);
     if (response === undefined) return sendError(reply, "not_found");
     return reply.type("application/json; charset=utf-8").send(encodeAnalysisListResponse(response));

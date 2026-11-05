@@ -42,6 +42,12 @@ const DESKTOP_QUERY = "(min-width: 769px)";
 /** Persisted desktop rail preference (DumpLedger-namespaced key). */
 const SIDEBAR_RAIL_STORAGE_KEY = "dump-ledger.sidebar-rail";
 
+function SignedInUser(): ReactNode {
+  const { session } = useSession();
+  if (session.status !== "authenticated") return null;
+  return <span className="topbar-user">{session.user.displayName}</span>;
+}
+
 function readRailPreference(): boolean {
   try {
     return window.localStorage.getItem(SIDEBAR_RAIL_STORAGE_KEY) === "1";
@@ -180,6 +186,7 @@ export function OperatorLayout(): ReactNode {
             <Breadcrumbs pathname={location.pathname} />
           </div>
           <div className="topbar-right">
+            <SignedInUser />
             <ThemeToggle />
             <SignOutButton onSignOut={() => void handleSignOut()} pending={signingOut} />
           </div>

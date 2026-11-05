@@ -133,8 +133,25 @@ not part of the test repair path; see
 
 ## Run locally
 
-Generate a stable grant-HMAC key and an scrypt operator-password hash before
-starting the process. The password prompt hides input and asks for confirmation:
+Generate a stable grant-HMAC key before starting. A fresh data directory has no
+users: set `DUMP_LEDGER_SETUP_TOKEN` to the output of `generate:setup-token`
+(canonical base64url of 32 bytes) and choose the root password in the browser
+at `/setup`. An interactive terminal without that variable prints a one-time
+code once. Do not commit either value.
+
+An existing deployment that still has `DUMP_LEDGER_OPERATOR_PASSWORD_HASH`
+imports that hash once into the enabled admin user `root` and does not show
+setup. After `root` signs in with the previous password, remove the legacy
+variable. It is not a credential once any user exists.
+
+Browser sessions are in memory and end when the process restarts. Back up both
+`ledger.sqlite` and `auth.sqlite`; a transfer export contains only the domain
+ledger. Lost-root recovery is `pnpm run recover:root` while the service is
+stopped. It reads the new password from the terminal and does not take a
+password argument.
+
+The password prompt hides input and asks for confirmation when generating a
+legacy hash for a one-time upgrade:
 
 ```sh
 npm run --silent generate:grant-key

@@ -29,6 +29,7 @@ import type { HttpServerOptions } from "./server.js";
 const INDEX_ROUTES: readonly string[] = [
   "/",
   "/login",
+  "/setup",
   "/upload",
   "/customers",
   "/cases",
@@ -38,6 +39,7 @@ const INDEX_ROUTES: readonly string[] = [
   "/dumps/:dumpId",
   "/operations",
   "/symbols",
+  "/users",
 ];
 
 /**

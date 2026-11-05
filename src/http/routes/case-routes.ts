@@ -15,6 +15,7 @@ import {
   jsonRequireSession,
   sendError,
 } from "../contracts/json.js";
+import { userActor } from "../../auth/sessions.js";
 import type { RouteContext } from "./common.js";
 
 /**
@@ -32,7 +33,7 @@ export function registerCaseRoutes(server: FastifyInstance, ctx: RouteContext): 
   const { options } = ctx;
 
   server.get("/api/v1/cases", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "case.read" }) === undefined) return reply;
     let params;
     try {
       params = decodeCaseSearchParams((request.query ?? {}) as Record<string, string | readonly string[] | undefined>);
@@ -44,14 +45,14 @@ export function registerCaseRoutes(server: FastifyInstance, ctx: RouteContext): 
   });
 
   server.get<{ Params: { caseId: string } }>("/api/v1/cases/:caseId", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "case.read" }) === undefined) return reply;
     const detail = options.application.caseDetail(request.params.caseId);
     if (detail === undefined) return sendError(reply, "not_found");
     return reply.type("application/json; charset=utf-8").send(encodeCaseDetailResponse(detail));
   });
 
   server.get<{ Params: { caseId: string } }>("/api/v1/cases/:caseId/manifest", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "case.read" }) === undefined) return reply;
     const manifest = options.application.caseManifest(request.params.caseId);
     if (typeof manifest === "object" && manifest !== null && "error" in manifest) {
       return sendError(reply, "not_found");
@@ -60,11 +61,12 @@ export function registerCaseRoutes(server: FastifyInstance, ctx: RouteContext): 
   });
 
   server.post<{ Params: { caseId: string } }>("/api/v1/cases/:caseId/transitions", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "case.mutate" });
+    if (session === undefined) return reply;
     const decoded = decodeJsonRequest(request, decodeTransitionRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
     const action: CaseAction = decoded.value.action;
-    const outcome = options.application.transitionCase(request.params.caseId, action);
+    const outcome = options.application.usingActor(userActor(session), () => options.application.transitionCase(request.params.caseId, action));
     if (outcome === undefined) return sendError(reply, "internal_error");
     if (!outcome.ok) return sendError(reply, contractErrorFor(outcome.code));
     return reply.type("application/json; charset=utf-8").send(encodeTransitionResponse(outcome.response));

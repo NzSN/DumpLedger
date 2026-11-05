@@ -13,10 +13,11 @@ import {
   type SymbolKind,
 } from "@dump-ledger/http-contracts";
 import { verifyIngestToken } from "../../auth/ingest-token.js";
+import { userActor } from "../../auth/sessions.js";
 import { DumpLedgerError } from "../../domain/errors.js";
 import type { SymbolIngestAuthChannel } from "../../domain/lifecycle.js";
 import { parsePdbIdentityFrom, parsePeIdentityFrom, type ByteReader } from "../../symbols/identity.js";
-import { jsonRequireMutation, jsonRequireSession, sendError } from "../contracts/json.js";
+import { jsonRequireMutation, jsonRequireSession, requestActor, sendError } from "../contracts/json.js";
 import type { HttpServerOptions, SymbolIngestIdentity } from "../server.js";
 import type { RouteContext } from "./common.js";
 
@@ -87,7 +88,7 @@ function authorizeSymbolIngest(
 ): SymbolIngestAuthChannel | undefined {
   const authorization = request.headers.authorization;
   if (authorization === undefined) {
-    return jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined ? undefined : "operator";
+    return jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "symbols.ingest" }) === undefined ? undefined : "operator";
   }
   // The scheme name is matched case-insensitively (HTTP auth semantics); the
   // token itself is exact and opaque, compared by sha256 digest only.
@@ -113,7 +114,7 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
   const { options } = ctx;
 
   server.get("/api/v1/symbols", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "symbols.read" }) === undefined) return reply;
     const list = options.application.listSymbols();
     return reply.type("application/json; charset=utf-8").send(encodeSymbolListResponse(list));
   });
@@ -139,7 +140,8 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
       if (contentLength > MAX_SYMBOL_BYTES) return sendError(reply, "symbol_too_large");
     }
 
-    const begun = options.application.beginSymbolIngest(kind);
+    const actor = requestActor(request, options.sessions, { kind: "service", label: "symbol-ingest" });
+    const begun = options.application.usingActor(actor, () => options.application.beginSymbolIngest(kind));
     if (!begun.ok || begun.id === undefined) return sendError(reply, begun.ok ? "internal_error" : "storage_unavailable");
     const artifactId = begun.id;
 
@@ -165,7 +167,7 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
     try {
       await boundedPipeline(request.body as NodeJS.ReadableStream, destination, options.uploadTimeouts, () => { uploadSocket.destroy(); });
     } catch {
-      options.application.failSymbolIngest(artifactId);
+      options.application.usingActor(actor, () => { options.application.failSymbolIngest(artifactId); });
       return sendError(reply, failed ?? "storage_unavailable");
     }
     options.application.syncSymbolStaging(artifactId);
@@ -178,7 +180,7 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
     // (the COFF header stores no name).
     const staged = options.application.openSymbolStagingReader(artifactId);
     if (staged === undefined) {
-      options.application.failSymbolIngest(artifactId);
+      options.application.usingActor(actor, () => { options.application.failSymbolIngest(artifactId); });
       return sendError(reply, "symbol_identity_unreadable");
     }
     let identity: SymbolIngestIdentity;
@@ -186,14 +188,14 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
       if (kind === "pdb") {
         const parsed = parsePdbIdentityOrUndefined(staged, originalName);
         if (parsed === undefined) {
-          options.application.failSymbolIngest(artifactId);
+          options.application.usingActor(actor, () => { options.application.failSymbolIngest(artifactId); });
           return sendError(reply, "symbol_identity_unreadable");
         }
         identity = { kind, debugFile: parsed.debugFile, debugId: parsed.debugId };
       } else {
         const parsed = parsePeIdentityOrUndefined(staged, originalName);
         if (parsed === undefined) {
-          options.application.failSymbolIngest(artifactId);
+          options.application.usingActor(actor, () => { options.application.failSymbolIngest(artifactId); });
           return sendError(reply, "symbol_identity_unreadable");
         }
         identity = { kind, codeFile: parsed.codeFile, codeId: parsed.codeId };
@@ -203,7 +205,7 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
     }
 
     const sha256 = hash.digest("hex");
-    const sealed = options.application.sealSymbolIngest({
+    const sealed = options.application.usingActor(actor, () => options.application.sealSymbolIngest({
       artifactId,
       ...identity,
       byteSize,
@@ -212,7 +214,7 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
       ...(typeof request.headers["x-symbol-product"] === "string" ? { product: request.headers["x-symbol-product"] } : {}),
       ...(typeof request.headers["x-symbol-version"] === "string" ? { version: request.headers["x-symbol-version"] } : {}),
       ...(typeof request.headers["x-symbol-arch"] === "string" ? { arch: request.headers["x-symbol-arch"] } : {}),
-    });
+    }));
     if (!sealed.ok || sealed.id === undefined) {
       return sendError(reply, sealed.ok ? "internal_error" : "storage_unavailable");
     }
@@ -235,8 +237,9 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
   });
 
   server.delete<{ Params: { artifactId: string } }>("/api/v1/symbols/:artifactId", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
-    const result = options.application.purgeSymbol(request.params.artifactId);
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "symbols.purge" });
+    if (session === undefined) return reply;
+    const result = options.application.usingActor(userActor(session), () => options.application.purgeSymbol(request.params.artifactId));
     if (!result.ok) return sendError(reply, result.code === "not_found" ? "not_found" : "internal_error");
     return reply.code(204).send();
   });

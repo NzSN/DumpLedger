@@ -19,6 +19,7 @@ import { useResource } from "../shared-use-resource";
 import { FeaturePage, LoadingState, ResourceError } from "../feature-page";
 import { Panel } from "../../shared/components/panel";
 import { EmptyState } from "../../shared/components/empty-state";
+import { usePermission } from "../../app/SessionProvider";
 import { CreateCustomerForm } from "./customer-forms";
 import { CustomerCard } from "./customer-card";
 
@@ -31,6 +32,7 @@ function Directory({
   readonly onCaseCreated: (c: CaseSummary) => void;
   readonly onCustomerCreated: (c: CustomerSummary) => void;
 }): ReactNode {
+  const canMutateCases = usePermission("case.mutate");
   const empty = data.customers.length === 0;
   return (
     <div className="row col-8-4">
@@ -52,9 +54,11 @@ function Directory({
         )}
       </Panel>
 
-      <Panel title="Add customer" subtitle="Names stay in metadata, never vault paths.">
-        <CreateCustomerForm onCreated={onCustomerCreated} />
-      </Panel>
+      {canMutateCases ? (
+        <Panel title="Add customer" subtitle="Names stay in metadata, never vault paths.">
+          <CreateCustomerForm onCreated={onCustomerCreated} />
+        </Panel>
+      ) : null}
     </div>
   );
 }

@@ -24,7 +24,9 @@ import {
   type HttpErrorCode,
 } from "@dump-ledger/http-contracts";
 import { verifyAnalyzerToken } from "../../auth/analyzer-token.js";
-import type { OperatorSession, OperatorSessions } from "../../auth/sessions.js";
+import type { AuditActor } from "../../auth/actor.js";
+import { roleAllows, type Permission } from "../../auth/permissions.js";
+import { userActor, type OperatorSession, type OperatorSessions } from "../../auth/sessions.js";
 import { verifyWebhookAdminToken } from "../../auth/webhook-admin-token.js";
 import type { HttpServerOptions } from "../server.js";
 
@@ -147,15 +149,48 @@ export function jsonSession(request: FastifyRequest, sessions: OperatorSessions)
   return sessions.authenticate(request.headers.cookie);
 }
 
+export interface SessionGuardOptions {
+  readonly permission?: Permission;
+  /** Session inspection, logout, and password change stay available while a reset is outstanding. */
+  readonly allowPasswordChange?: boolean;
+}
+
+function enforceSessionPolicy(
+  session: OperatorSession,
+  reply: FastifyReply,
+  guard: SessionGuardOptions | undefined,
+): OperatorSession | undefined {
+  if (session.mustChangePassword && guard?.allowPasswordChange !== true) {
+    sendError(reply, "forbidden");
+    return undefined;
+  }
+  if (guard?.permission !== undefined && !roleAllows(session.role, guard.permission)) {
+    sendError(reply, "forbidden");
+    return undefined;
+  }
+  return session;
+}
+
 /** JSON variant of `requireOperator`: missing session is a 401 envelope, never a redirect. */
 export function jsonRequireSession(
   request: FastifyRequest,
   reply: FastifyReply,
   sessions: OperatorSessions,
+  guard?: SessionGuardOptions,
 ): OperatorSession | undefined {
   const session = jsonSession(request, sessions);
-  if (session === undefined) sendError(reply, "unauthenticated");
-  return session;
+  if (session === undefined) {
+    sendError(reply, "unauthenticated");
+    return undefined;
+  }
+  return enforceSessionPolicy(session, reply, guard);
+}
+
+export function requestActor(request: FastifyRequest, sessions: OperatorSessions, service: AuditActor): AuditActor {
+  if (request.headers.authorization !== undefined) return service;
+  const principal = sessions.authenticate(request.headers.cookie);
+  if (principal === undefined) throw new Error("authenticated request has no principal");
+  return userActor(principal);
 }
 
 /** Which credential walked an analyzer-scoped read route. */
@@ -179,10 +214,11 @@ export function authorizeSessionOrAnalyzer(
   request: FastifyRequest,
   reply: FastifyReply,
   options: HttpServerOptions,
+  permission: Permission = "case.read",
 ): AnalyzerReadAuthChannel | undefined {
   const authorization = request.headers.authorization;
   if (authorization === undefined) {
-    return jsonRequireSession(request, reply, options.sessions) === undefined ? undefined : "operator";
+    return jsonRequireSession(request, reply, options.sessions, { permission }) === undefined ? undefined : "operator";
   }
   // The scheme name is matched case-insensitively (HTTP auth semantics); the
   // token itself is exact and opaque, compared by sha256 digest only.
@@ -218,10 +254,11 @@ export function authorizeSessionOrAnalyzerMutation(
   request: FastifyRequest,
   reply: FastifyReply,
   options: HttpServerOptions,
+  permission: Permission = "analysis.write",
 ): AnalyzerMutationAuthChannel | undefined {
   const authorization = request.headers.authorization;
   if (authorization === undefined) {
-    return jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined ? undefined : "operator";
+    return jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission }) === undefined ? undefined : "operator";
   }
   // The scheme name is matched case-insensitively (HTTP auth semantics); the
   // token itself is exact and opaque, compared by sha256 digest only.
@@ -257,7 +294,7 @@ export function authorizeSessionOrWebhookAdmin(
 ): WebhookAdminReadAuthChannel | undefined {
   const authorization = request.headers.authorization;
   if (authorization === undefined) {
-    return jsonRequireSession(request, reply, options.sessions) === undefined ? undefined : "operator";
+    return jsonRequireSession(request, reply, options.sessions, { permission: "webhooks.manage" }) === undefined ? undefined : "operator";
   }
   // The scheme name is matched case-insensitively (HTTP auth semantics); the
   // token itself is exact and opaque, compared by sha256 digest only.
@@ -297,7 +334,7 @@ export function authorizeSessionOrWebhookAdminMutation(
 ): WebhookAdminMutationAuthChannel | undefined {
   const authorization = request.headers.authorization;
   if (authorization === undefined) {
-    return jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined ? undefined : "operator";
+    return jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "webhooks.manage" }) === undefined ? undefined : "operator";
   }
   // The scheme name is matched case-insensitively (HTTP auth semantics); the
   // token itself is exact and opaque, compared by sha256 digest only.
@@ -348,8 +385,9 @@ export function jsonRequireMutation(
   reply: FastifyReply,
   sessions: OperatorSessions,
   allowedOrigins?: readonly string[],
+  guard?: SessionGuardOptions,
 ): OperatorSession | undefined {
-  const session = jsonRequireSession(request, reply, sessions);
+  const session = jsonRequireSession(request, reply, sessions, guard);
   if (session === undefined) return undefined;
   const presented = request.headers[CSRF_HEADER];
   if (typeof presented !== "string" || !sessions.verifyCsrf(session, presented)) {

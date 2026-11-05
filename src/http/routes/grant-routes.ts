@@ -6,6 +6,7 @@ import {
   encodeRevokeGrantResponse,
 } from "@dump-ledger/http-contracts";
 import { contractErrorFor, decodeJsonRequest, jsonRequireMutation, sendError } from "../contracts/json.js";
+import { userActor } from "../../auth/sessions.js";
 import type { RouteContext } from "./common.js";
 
 /**
@@ -20,14 +21,15 @@ export function registerGrantRoutes(server: FastifyInstance, ctx: RouteContext):
   const { options, now } = ctx;
 
   server.post<{ Params: { caseId: string } }>("/api/v1/cases/:caseId/grants", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "grant.mutate" });
+    if (session === undefined) return reply;
     const decoded = decodeJsonRequest(request, decodeCreateGrantRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
     const serverTime = now();
     if (!Number.isSafeInteger(serverTime) || serverTime < 0) return sendError(reply, "internal_error");
     const expiresAt = serverTime + decoded.value.validForHours * 3_600_000;
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= serverTime) return sendError(reply, "invalid_request");
-    const result = options.application.issueGrant(request.params.caseId, expiresAt, decoded.value.maxBytes, decoded.value.maxUploads);
+    const result = options.application.usingActor(userActor(session), () => options.application.issueGrant(request.params.caseId, expiresAt, decoded.value.maxBytes, decoded.value.maxUploads));
     if (!result.ok || result.id === undefined || result.secret === undefined) {
       return sendError(reply, result.ok ? "internal_error" : contractErrorFor(result.code));
     }
@@ -45,8 +47,9 @@ export function registerGrantRoutes(server: FastifyInstance, ctx: RouteContext):
   });
 
   server.post<{ Params: { grantId: string } }>("/api/v1/grants/:grantId/revoke", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
-    const result = options.application.revokeGrant(request.params.grantId);
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "grant.mutate" });
+    if (session === undefined) return reply;
+    const result = options.application.usingActor(userActor(session), () => options.application.revokeGrant(request.params.grantId));
     if (!result.ok) return sendError(reply, contractErrorFor(result.code));
     const record = options.application.grantRecord(request.params.grantId);
     if (record === undefined || record.state !== "revoked") return sendError(reply, "internal_error");

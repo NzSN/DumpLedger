@@ -11,6 +11,7 @@ export * from "./decode.js";
 export * from "./vocab.js";
 export * from "./errors.js";
 export * from "./auth.js";
+export * from "./users.js";
 export * from "./customers.js";
 export * from "./cases.js";
 export * from "./grants.js";

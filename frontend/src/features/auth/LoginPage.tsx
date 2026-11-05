@@ -26,11 +26,13 @@ interface LoginLocationState {
 }
 
 export function LoginPage(): ReactNode {
-  const { session, signIn } = useSession();
+  const { session, signIn, checkSetupRequired } = useSession();
   const location = useLocation();
+  const [username, setUsername] = useState("root");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [setupRequired, setSetupRequired] = useState(false);
   const errorRef = useRef<HTMLDivElement | null>(null);
 
   const state = location.state as LoginLocationState | null;
@@ -43,9 +45,27 @@ export function LoginPage(): ReactNode {
     }
   }, [error]);
 
+  useEffect(() => {
+    let cancelled = false;
+    checkSetupRequired()
+      .then((required) => {
+        if (!cancelled) setSetupRequired(required);
+      })
+      .catch(() => {
+        if (!cancelled) setSetupRequired(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [checkSetupRequired]);
+
   if (session.status === "authenticated") {
     // SessionProvider now holds the session; the guard/route redirect follows.
     return <Navigate to={from} replace />;
+  }
+
+  if (setupRequired) {
+    return <Navigate to="/setup" replace />;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -55,7 +75,7 @@ export function LoginPage(): ReactNode {
     setPassword("");
     setPending(true);
     try {
-      await signIn(password);
+      await signIn(username, password);
       // Success is expressed through session state above.
     } catch (cause) {
       setError(errorText(cause, "Sign in failed."));
@@ -75,9 +95,9 @@ export function LoginPage(): ReactNode {
         </div>
 
         <h1 id="login-title" className="auth-title">
-          Operator sign in
+          Sign in
         </h1>
-        <p className="auth-subtitle">Enter the operator password to open the crash evidence vault.</p>
+        <p className="auth-subtitle">Enter your username and password to open the crash evidence vault.</p>
 
         {error !== null && (
           <div ref={errorRef} tabIndex={-1} className="auth-error">
@@ -88,7 +108,24 @@ export function LoginPage(): ReactNode {
         )}
 
         <form onSubmit={(event) => void handleSubmit(event)}>
-          <FormField id="operator-password" label="Operator password">
+          <FormField id="username" label="Username">
+            {({ describedBy }) => (
+              <input
+                id="username"
+                name="username"
+                type="text"
+                className="form-control"
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                aria-describedby={describedBy}
+                disabled={pending}
+                required
+                autoFocus
+              />
+            )}
+          </FormField>
+          <FormField id="operator-password" label="Password">
             {({ describedBy }) => (
               <input
                 id="operator-password"

@@ -26,6 +26,7 @@ import {
   type DumpDetailResponse,
   type RetentionResponse,
 } from "@dump-ledger/http-contracts";
+import { usePermission } from "../../app/SessionProvider";
 import { useHttpClient } from "../../shared/http-client-context";
 import {
   MutationErrorSummary,
@@ -196,6 +197,7 @@ export function DumpDetailPage(): ReactNode {
   const params = useParams<{ dumpId: string }>();
   const dumpId = params.dumpId ?? "(missing)";
   const client = useHttpClient();
+  const canDownload = usePermission("dump.download");
   const { state, reload } = useResource<DumpDetailResponse>(
     useCallback(
       (signal) =>
@@ -215,7 +217,7 @@ export function DumpDetailPage(): ReactNode {
       eyebrow="Crash evidence"
       subtitle={`Dump ${dumpId}`}
       actions={
-        state.status === "ready" && state.data.downloadable ? (
+        state.status === "ready" && state.data.downloadable && canDownload ? (
           <a
             className="btn btn-primary"
             href={`/api/v1/dumps/${encodeURIComponent(dumpId)}/content`}
@@ -240,6 +242,7 @@ function DumpDetailReady({
   readonly detail: DumpDetailResponse;
   readonly onReload: () => void;
 }): ReactNode {
+  const canManageRetention = usePermission("retention.manage");
   const retentionAllowed = detail.phase === "available" || detail.phase === "rejected";
   return (
     <>
@@ -266,6 +269,7 @@ function DumpDetailReady({
           </Panel>
         </div>
         <div className="row col-1">
+          {canManageRetention ? (
           <Panel title="Retention" subtitle="Control when active bytes are purged.">
             {retentionAllowed ? (
               <RetentionForm dumpId={detail.dumpId} onChanged={onReload} />
@@ -275,6 +279,7 @@ function DumpDetailReady({
               </Notice>
             )}
           </Panel>
+          ) : null}
           <Panel title="Integrity note" subtitle="What a recorded hash does and does not prove.">
             <p className="side-copy">
               A displayed hash identifies the received original; it does not authenticate who created the

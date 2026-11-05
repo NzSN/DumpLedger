@@ -767,8 +767,22 @@ export class SqliteLedger {
   private caseExists(caseId: CaseId): boolean { return this.prepare("SELECT 1 AS present FROM cases WHERE case_id = ?").get(caseId) !== undefined; }
   private grantExists(grantId: GrantId): boolean { return this.prepare("SELECT 1 AS present FROM upload_grants WHERE grant_id = ?").get(grantId) !== undefined; }
   private dumpExists(dumpId: DumpId): boolean { return this.prepare("SELECT 1 AS present FROM dumps WHERE dump_id = ?").get(dumpId) !== undefined; }
+  /** Reserved actor snapshot merged after command detail. Import copies do not use this path. */
+  setAuditActor(actor: Readonly<Record<string, unknown>> | undefined): void {
+    this.auditActor = actor;
+  }
+  hasDomainHistory(): boolean {
+    const tables = ["customers", "cases", "upload_grants", "dumps", "audit_events", "modules", "symbol_artifacts", "dump_analyses", "analysis_details", "webhook_subscriptions", "webhook_deliveries"];
+    for (const table of tables) {
+      const row = this.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as Row;
+      if (Number(row.n) > 0) return true;
+    }
+    return false;
+  }
+  private auditActor: Readonly<Record<string, unknown>> | undefined;
   private insertAudit(event: EventIdentity, action: string, customerId: CustomerId | null, caseId: CaseId | null, dumpId: DumpId | null, detail: Readonly<Record<string,unknown>>): void {
-    this.prepare("INSERT INTO audit_events(event_id, occurred_at, action, customer_id, case_id, dump_id, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?)").run(event.eventId, event.occurredAt, action, customerId, caseId, dumpId, stringifyJson(detail));
+    const stored = this.auditActor === undefined ? detail : { ...detail, actor: this.auditActor };
+    this.prepare("INSERT INTO audit_events(event_id, occurred_at, action, customer_id, case_id, dump_id, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?)").run(event.eventId, event.occurredAt, action, customerId, caseId, dumpId, stringifyJson(stored));
   }
   private prepare(sql: string): BetterSqlite3.Statement<unknown[],unknown> {
     const cached = this.statements.get(sql); if (cached !== undefined) return cached;

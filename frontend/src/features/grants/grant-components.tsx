@@ -26,6 +26,7 @@ import {
   type CreateGrantResponse,
   type GrantRecord,
 } from "@dump-ledger/http-contracts";
+import { usePermission } from "../../app/SessionProvider";
 import { useHttpClient } from "../../shared/http-client-context";
 import { FormField } from "../../shared/components/form-field";
 import { ConfirmationDialog } from "../../shared/components/confirmation-dialog";
@@ -302,6 +303,7 @@ export interface GrantRowProps {
 /** One bounded grant row with a confirmed revoke for still-issued grants. */
 export function GrantRow({ grant, onRevoked }: GrantRowProps): ReactNode {
   const client = useHttpClient();
+  const canMutateGrants = usePermission("grant.mutate");
   const flow = useMutationFlow<GrantRecord>();
   const [confirming, setConfirming] = useState(false);
   const presentation = grantStatePresentation(grant.state);
@@ -336,7 +338,7 @@ export function GrantRow({ grant, onRevoked }: GrantRowProps): ReactNode {
       </div>
       <div className="record-actions">
         <StatusPill tone={presentation.tone} label={presentation.label} />
-        {grant.state === "issued" && (
+        {canMutateGrants && grant.state === "issued" && (
           <button
             type="button"
             className="btn btn-danger btn-sm"

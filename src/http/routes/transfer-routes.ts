@@ -34,6 +34,7 @@ import {
   MAX_EXPORT_LIST_ITEMS,
   MAX_IMPORT_PATH_LENGTH,
 } from "@dump-ledger/http-contracts";
+import { userActor } from "../../auth/sessions.js";
 import { DumpLedgerError } from "../../domain/errors.js";
 import { contractErrorFor, decodeJsonRequest, jsonRequireMutation, jsonRequireSession, sendError } from "../contracts/json.js";
 import type { RouteContext } from "./common.js";
@@ -112,7 +113,7 @@ export function registerTransferRoutes(server: FastifyInstance, ctx: RouteContex
   }
 
   server.post("/api/v1/operations/exports", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "transfer.manage" }) === undefined) return reply;
     const includeSymbols = decodeIncludeSymbols(request);
     if (includeSymbols === "invalid") return sendError(reply, "invalid_request");
     try {
@@ -139,7 +140,7 @@ export function registerTransferRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.get("/api/v1/operations/exports", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "transfer.manage" }) === undefined) return reply;
     // The registry sorts oldest-first; the bound keeps the most recent entries.
     const all = transfer.listExports();
     const exports = all.length > MAX_EXPORT_LIST_ITEMS ? all.slice(all.length - MAX_EXPORT_LIST_ITEMS) : all;
@@ -147,7 +148,7 @@ export function registerTransferRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.get<{ Params: { id: string } }>("/api/v1/operations/exports/:id/file", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "transfer.manage" }) === undefined) return reply;
     const summary = transfer.getExport(request.params.id);
     if (summary === undefined) return sendError(reply, "not_found");
     if (summary.status !== "sealed") return sendError(reply, "invalid_transition");
@@ -172,7 +173,7 @@ export function registerTransferRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.delete<{ Params: { id: string } }>("/api/v1/operations/exports/:id", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "transfer.manage" }) === undefined) return reply;
     try {
       transfer.deleteExport(request.params.id);
     } catch (error) {
@@ -182,7 +183,8 @@ export function registerTransferRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.post("/api/v1/operations/imports", async (request, reply) => {
-    if (jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins) === undefined) return reply;
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "transfer.manage" });
+    if (session === undefined) return reply;
     const decoded = decodeJsonRequest(request, decodeCreateImportRequest);
     if (!decoded.ok) return sendError(reply, "invalid_request");
     try {
@@ -194,7 +196,7 @@ export function registerTransferRoutes(server: FastifyInstance, ctx: RouteContex
       // policy but fails verification is still a started job: the response
       // carries its id and the failure detail surfaces via the progress
       // endpoint, matching the CreateImportResponse contract.
-      const job = await transfer.startImport(bundlePath);
+      const job = await transfer.startImport(bundlePath, userActor(session));
       return reply
         .code(201)
         .type("application/json; charset=utf-8")
@@ -205,7 +207,7 @@ export function registerTransferRoutes(server: FastifyInstance, ctx: RouteContex
   });
 
   server.get<{ Params: { id: string } }>("/api/v1/operations/imports/:id", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "transfer.manage" }) === undefined) return reply;
     const job = transfer.getImport(request.params.id);
     if (job === undefined) return sendError(reply, "not_found");
     return reply.type("application/json; charset=utf-8").send(encodeImportProgressResponse(job));

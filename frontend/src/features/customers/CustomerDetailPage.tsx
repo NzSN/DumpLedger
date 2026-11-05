@@ -20,6 +20,7 @@ import { StatusPill } from "../../shared/components/status-pill";
 import { caseStatusPresentation } from "../../shared/status";
 import { formatUtcDate, formatUtcTimestamp, formatCustomerLabel } from "../../shared/format";
 import { HttpRequestError } from "../../shared/http-client";
+import { usePermission } from "../../app/SessionProvider";
 import { CreateCaseForm } from "./customer-forms";
 
 function detailPath(customerId: string): string {
@@ -30,6 +31,7 @@ export function CustomerDetailPage(): ReactNode {
   const client = useHttpClient();
   const params = useParams();
   const customerId = params.customerId ?? "";
+  const canMutateCases = usePermission("case.mutate");
 
   const { state, reload } = useResource<CustomerDetailResponse>(
     useCallback(
@@ -128,6 +130,7 @@ export function CustomerDetailPage(): ReactNode {
               </div>
             </Panel>
 
+            {canMutateCases ? (
             <Panel title="New case" subtitle="Create a case directly under this customer.">
               <CreateCaseForm
                 customerId={state.data.customer.customerId}
@@ -135,6 +138,7 @@ export function CustomerDetailPage(): ReactNode {
                 onCreated={handleCaseCreated}
               />
             </Panel>
+            ) : null}
           </div>
         </div>
       )}

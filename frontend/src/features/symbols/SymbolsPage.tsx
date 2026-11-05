@@ -13,6 +13,7 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type { SymbolListResponse, SymbolRecord } from "@dump-ledger/http-contracts";
+import { usePermission } from "../../app/SessionProvider";
 import { useHttpClient } from "../../shared/http-client-context";
 import {
   MutationErrorSummary,
@@ -34,13 +35,14 @@ import "./symbols.css";
 interface SymbolRowProps {
   readonly record: SymbolRecord;
   readonly purgePending: boolean;
+  readonly canPurge: boolean;
   readonly onPurge: () => void;
 }
 
 /** One stored artifact: file name + truncated identity, kind, size, metadata.
  * The identity pair is the one the record's kind resolves by (PDB: RSDS debug
  * identity; EXE/DLL: PE code identity). */
-function SymbolRow({ record, purgePending, onPurge }: SymbolRowProps): ReactNode {
+function SymbolRow({ record, purgePending, canPurge, onPurge }: SymbolRowProps): ReactNode {
   const name = symbolIdentityName(record) ?? record.artifactId;
   const identity = symbolIdentityId(record);
   return (
@@ -62,6 +64,7 @@ function SymbolRow({ record, purgePending, onPurge }: SymbolRowProps): ReactNode
       </div>
       <div className="record-actions">
         <StatusPill tone="muted" label={symbolKindLabel(record.kind)} />
+        {canPurge ? (
         <button
           type="button"
           className="btn btn-danger btn-sm"
@@ -70,6 +73,7 @@ function SymbolRow({ record, purgePending, onPurge }: SymbolRowProps): ReactNode
         >
           Purge
         </button>
+        ) : null}
       </div>
     </div>
   );
@@ -77,6 +81,8 @@ function SymbolRow({ record, purgePending, onPurge }: SymbolRowProps): ReactNode
 
 export function SymbolsPage(): ReactNode {
   const client = useHttpClient();
+  const canIngest = usePermission("symbols.ingest");
+  const canPurge = usePermission("symbols.purge");
   const api = useMemo(() => createSymbolsApi(client), [client]);
   const load = useCallback((signal: AbortSignal) => api.listSymbols(signal), [api]);
   const { state, reload } = useResource<SymbolListResponse>(load);
@@ -136,6 +142,7 @@ export function SymbolsPage(): ReactNode {
                   key={record.artifactId}
                   record={record}
                   purgePending={purge.pending}
+                  canPurge={canPurge}
                   onPurge={() => setPurgeTarget(record)}
                 />
               ))}
@@ -143,7 +150,7 @@ export function SymbolsPage(): ReactNode {
           ))}
       </Panel>
 
-      <SymbolIngestQueue api={api} onIngested={reload} />
+      {canIngest ? <SymbolIngestQueue api={api} onIngested={reload} /> : null}
 
       <ConfirmationDialog
         open={purgeTarget !== null}

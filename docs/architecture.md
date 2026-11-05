@@ -145,7 +145,7 @@ symbol handler, executable loader, or customer-supplied code.
 ### Authentication module
 
 The first release supports a local administrator account and one-time upload
-grants. Password hashes, grant-token hashes, sessions, and authorization checks
+grants. Password hashes live in `auth.sqlite` (not the exported ledger). Grant-token hashes, sessions, and authorization checks
 are owned here. An external identity-provider seam is deferred until a second
 production adapter is required.
 

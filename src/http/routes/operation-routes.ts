@@ -26,7 +26,7 @@ export function registerOperationRoutes(server: FastifyInstance, ctx: RouteConte
   }
 
   server.get("/api/v1/operations", async (request, reply) => {
-    if (jsonRequireSession(request, reply, options.sessions) === undefined) return reply;
+    if (jsonRequireSession(request, reply, options.sessions, { permission: "operations.read" }) === undefined) return reply;
     const errors = boundedIntegrityErrors();
     return reply
       .type("application/json; charset=utf-8")

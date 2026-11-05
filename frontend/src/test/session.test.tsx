@@ -13,7 +13,7 @@ import { renderWeb } from "./render";
 const VALID_PASSWORD = "correct horse battery staple";
 
 async function signIn(user: ReturnType<typeof userEvent.setup>, password = VALID_PASSWORD): Promise<void> {
-  const input = screen.getByLabelText("Operator password");
+  const input = screen.getByLabelText("Password");
   await user.type(input, password);
   await user.click(screen.getByRole("button", { name: "Sign in" }));
 }
@@ -30,7 +30,7 @@ describe("login flow", () => {
     expect(fake.authenticated).toBe(true);
     const sessionPosts = fake.calls.filter((call) => call.method === "POST" && call.path === "/api/v1/session");
     expect(sessionPosts).toHaveLength(1);
-    expect(sessionPosts[0]).toMatchObject({ body: { password: VALID_PASSWORD } });
+    expect(sessionPosts[0]).toMatchObject({ body: { username: "root", password: VALID_PASSWORD } });
   });
 
   it("shows a safe error and stays on the login page when the password is wrong", async () => {
@@ -42,7 +42,7 @@ describe("login flow", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("The operator password is incorrect.");
-    expect(screen.getByRole("heading", { name: "Operator sign in" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(fake.authenticated).toBe(false);
   });
 
@@ -53,7 +53,7 @@ describe("login flow", () => {
 
     await signIn(user, "wrong");
     await screen.findByRole("alert");
-    const input = screen.getByLabelText("Operator password") as HTMLInputElement;
+    const input = screen.getByLabelText("Password") as HTMLInputElement;
     expect(input.value).toBe("");
   });
 });
@@ -68,7 +68,7 @@ describe("logout", () => {
     await screen.findByRole("heading", { name: "Dashboard" });
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByRole("heading", { name: "Operator sign in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(fake.authenticated).toBe(false);
     const deletes = fake.calls.filter((call) => call.method === "DELETE" && call.path === "/api/v1/session");
     expect(deletes).toHaveLength(1);
@@ -99,7 +99,7 @@ describe("deep links", () => {
 
     // OperatorGuard bootstraps, finds no session, and sends the operator to
     // /login retaining the safe relative return path.
-    expect(await screen.findByRole("heading", { name: "Operator sign in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
 
     await signIn(user);
 
@@ -112,8 +112,8 @@ describe("deep links", () => {
     const fake = new FakeHttpClient();
     renderWeb(fake, { initialEntries: ["/login"] });
 
-    await screen.findByRole("heading", { name: "Operator sign in" });
-    expect(fake.calls).toHaveLength(0);
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(fake.calls.filter((call) => call.path === "/api/v1/session")).toHaveLength(0);
   });
 });
 
@@ -131,7 +131,7 @@ describe("expired session (401)", () => {
     fake.deleteStatus = 401;
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByRole("heading", { name: "Operator sign in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     // No sign-out failure notice is shown: 401 means the server already
     // considered the session gone, so the shell just routes to /login.
     expect(screen.queryByText("Sign out failed.")).toBeNull();
@@ -142,7 +142,7 @@ describe("expired session (401)", () => {
     fake.sessionMode = "unauthorized";
     renderWeb(fake, { initialEntries: ["/operations"] });
 
-    expect(await screen.findByRole("heading", { name: "Operator sign in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
   });
 });
 
@@ -173,7 +173,7 @@ describe("server unreachable during restore", () => {
     renderWeb(fake, { initialEntries: ["/"] });
 
     expect(await screen.findByRole("heading", { name: "Cannot restore your session" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Operator sign in" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
 
     // Recovering the server and pressing retry completes the restore.
     fake.sessionMode = "ok";

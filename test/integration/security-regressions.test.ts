@@ -63,7 +63,7 @@ for (const viaProxy of [true, false]) {
       const response = await server.inject({
         method: "POST", url: "/api/v1/session", remoteAddress,
         headers: { "content-type": "application/json", "x-forwarded-for": `198.51.100.${attempt + 1}, 192.0.2.10` },
-        payload: JSON.stringify({ password: "wrong-password" }),
+        payload: JSON.stringify({ username: "root", password: "wrong-password" }),
       });
       assert.equal(response.statusCode, attempt < 10 ? 401 : 429);
     }
@@ -75,15 +75,23 @@ for (const viaProxy of [true, false]) {
       });
       assert.equal(response.statusCode, attempt < 30 ? 404 : 429);
     }
-    // Real clients keep separate buckets; ignoring all forwarded headers
-    // would pass the spoofing checks but incorrectly rate-limit the proxy.
+    // Real clients keep separate IP buckets; a different normalized username
+    // from a fresh address is 401. The per-username limiter still throttles
+    // `root` from that same fresh address.
     const otherClient = await server.inject({
       method: "POST", url: "/api/v1/session",
       remoteAddress: viaProxy ? "127.0.0.1" : "192.0.2.11",
       headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.1, 192.0.2.11" },
-      payload: JSON.stringify({ password: "wrong-password" }),
+      payload: JSON.stringify({ username: "other.operator", password: "wrong-password" }),
     });
     assert.equal(otherClient.statusCode, 401);
+    const sameUserOtherIp = await server.inject({
+      method: "POST", url: "/api/v1/session",
+      remoteAddress: viaProxy ? "127.0.0.1" : "192.0.2.11",
+      headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.1, 192.0.2.11" },
+      payload: JSON.stringify({ username: "root", password: "wrong-password" }),
+    });
+    assert.equal(sameUserOtherIp.statusCode, 429);
   });
 }
 
