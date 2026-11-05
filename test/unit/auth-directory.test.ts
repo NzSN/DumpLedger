@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { initializeIdentity } from "../../src/auth/bootstrap.js";
-import { hashOperatorPassword } from "../../src/auth/passwords.js";
+import { hashNewPassword, hashOperatorPassword } from "../../src/auth/passwords.js";
 import { openUserDirectory } from "../../src/auth/sqlite-user-directory.js";
 import { createDumpLedgerEngine } from "../../src/engine/dump-ledger-engine.js";
 import { MemoryVault } from "../../src/vault/memory-vault.js";
@@ -32,6 +32,7 @@ test("legacy import is once and domain history without identity fails closed", a
   const empty = initializeIdentity({
     dataRoot: mkdtempSync(join(tmpdir(), "dl-auth-")),
     legacyPasswordHash: hash,
+    allowLegacyImport: true,
     setupToken: undefined,
     probe: { hasDomainHistory: () => false },
     interactiveTerminal: false,
@@ -69,6 +70,7 @@ test("last enabled administrator cannot be disabled", async () => {
   const started = initializeIdentity({
     dataRoot: "unused",
     legacyPasswordHash: hash,
+    allowLegacyImport: true,
     setupToken: undefined,
     probe: { hasDomainHistory: () => false },
     interactiveTerminal: false,
@@ -88,6 +90,7 @@ test("bumpAuthzVersion increments authz without touching password metadata", asy
   const started = initializeIdentity({
     dataRoot: "unused",
     legacyPasswordHash: hash,
+    allowLegacyImport: true,
     setupToken: undefined,
     probe: { hasDomainHistory: () => false },
     interactiveTerminal: false,
@@ -104,4 +107,55 @@ test("bumpAuthzVersion increments authz without touching password metadata", asy
   assert.equal(bumped.value.passwordChangedAt, root.passwordChangedAt);
   assert.equal(bumped.value.updatedAt, "2026-11-04T01:00:00.000Z");
   started.directory.close();
+});
+
+test("legacy hash cannot be silently re-imported after identity database loss", async () => {
+  const dataRoot = mkdtempSync(join(tmpdir(), "dl-legacy-reimport-"));
+  const oldPassword = "old-dummy-password";
+  const legacyHash = await hashOperatorPassword(oldPassword);
+  const probe = { hasDomainHistory: () => true };
+  try {
+    const first = initializeIdentity({
+      dataRoot,
+      legacyPasswordHash: legacyHash,
+      allowLegacyImport: true,
+      setupToken: undefined,
+      probe,
+      interactiveTerminal: false,
+      secureCookies: false,
+    });
+    const root = first.directory.findByUsername("root");
+    assert.ok(root);
+    first.directory.setPassword(root.userId, await hashNewPassword("new-dummy-password"), {
+      mustChangePassword: false,
+      revokeAuthz: true,
+      now: new Date().toISOString(),
+    });
+    first.directory.close();
+
+    rmSync(join(dataRoot, "auth.sqlite"), { force: true });
+    assert.throws(() => initializeIdentity({
+      dataRoot,
+      legacyPasswordHash: legacyHash,
+      setupToken: undefined,
+      probe,
+      interactiveTerminal: false,
+      secureCookies: false,
+    }), /DUMP_LEDGER_IMPORT_LEGACY_OPERATOR=true/);
+  } finally {
+    rmSync(dataRoot, { recursive: true, force: true });
+  }
+});
+
+test("explicit legacy import requires a legacy hash", () => {
+  assert.throws(() => initializeIdentity({
+    dataRoot: "unused",
+    legacyPasswordHash: undefined,
+    allowLegacyImport: true,
+    setupToken: undefined,
+    probe: { hasDomainHistory: () => false },
+    interactiveTerminal: false,
+    secureCookies: false,
+    directory: openUserDirectory(":memory:"),
+  }), /requires DUMP_LEDGER_OPERATOR_PASSWORD_HASH/);
 });

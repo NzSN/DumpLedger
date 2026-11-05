@@ -22,6 +22,8 @@ export interface IdentityStartup {
 export interface InitializeIdentityOptions {
   readonly dataRoot: string;
   readonly legacyPasswordHash: string | undefined;
+  /** Explicit one-time authorization to import the pre-multi-user operator. */
+  readonly allowLegacyImport?: boolean;
   readonly setupToken: string | undefined;
   readonly probe: DomainHistoryProbe;
   readonly interactiveTerminal: boolean;
@@ -49,6 +51,11 @@ export function initializeIdentity(options: InitializeIdentityOptions): Identity
       throw new IdentityStartupError("authentication database has a root marker but no users");
     }
     if (legacy !== undefined && legacy.length > 0) {
+      if (options.allowLegacyImport !== true) {
+        throw new IdentityStartupError(
+          "legacy operator import requires DUMP_LEDGER_IMPORT_LEGACY_OPERATOR=true; otherwise use offline root recovery",
+        );
+      }
       if (!isSupportedPasswordHash(legacy)) {
         throw new IdentityStartupError("DUMP_LEDGER_OPERATOR_PASSWORD_HASH is not a supported scrypt value");
       }
@@ -63,6 +70,9 @@ export function initializeIdentity(options: InitializeIdentityOptions): Identity
       if (!inserted) throw new IdentityStartupError("root import lost a race with an existing user");
       directory.recordSecurityEvent({ action: "legacy_import", outcome: "success", now, detail: { username: "root" } });
       return ready(directory, options);
+    }
+    if (options.allowLegacyImport === true) {
+      throw new IdentityStartupError("DUMP_LEDGER_IMPORT_LEGACY_OPERATOR requires DUMP_LEDGER_OPERATOR_PASSWORD_HASH");
     }
     if (options.probe.hasDomainHistory()) {
       throw new IdentityStartupError("domain history exists without an identity database; run offline root recovery");

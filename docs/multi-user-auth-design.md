@@ -210,14 +210,16 @@ this object, so no domain schema or event-feed contract migration is needed.
 Identity initialization runs after the data directory and domain ledger are
 open, but before the HTTP listener or periodic jobs start.
 
-| Authentication state | Legacy hash | Domain history | Required behavior |
-|---|---|---|---|
-| At least one user | Present or absent | Any | Normal startup; ignore the legacy variable |
-| No users, root marker present | Any | Any | Fail closed as an integrity error; do not reopen setup |
-| No users, no marker | Valid legacy hash | Any | Import root once in a transaction |
-| No users, no marker | Absent | None | Enter setup-required mode |
-| No users, no marker | Absent | Present | Fail startup and require offline recovery |
-| No users, no marker | Malformed legacy hash | Any | Fail startup without modifying domain data |
+| Authentication state | Legacy hash | Import flag | Domain history | Required behavior |
+|---|---|---|---|---|
+| At least one user | Present or absent | Any | Any | Normal startup; ignore legacy configuration |
+| No users, root marker present | Any | Any | Any | Fail closed as an integrity error; do not reopen setup |
+| No users, no marker | Valid legacy hash | `DUMP_LEDGER_IMPORT_LEGACY_OPERATOR=true` | Any | Import root once in a transaction |
+| No users, no marker | Any legacy hash | Absent or not exactly `true` | Any | Fail closed; never silently restore the legacy credential |
+| No users, no marker | Absent | Absent | None | Enter setup-required mode |
+| No users, no marker | Absent | Absent | Present | Fail startup and require offline recovery |
+| No users, no marker | Malformed legacy hash | `true` | Any | Fail startup without modifying domain data |
+| No users, no marker | Absent | `true` | Any | Fail startup because import lacks its source hash |
 
 “Domain history” means any existing domain or operational records, including
 customers, cases, grants, dumps, audit events, symbols, or webhook
@@ -230,7 +232,9 @@ domain data to expose. The one-time setup code still gates account creation.
 
 ### 5.2 One-time legacy import
 
-When a legacy hash is supplied during first identity initialization:
+When a legacy hash is supplied during first identity initialization, the
+operator must also set `DUMP_LEDGER_IMPORT_LEGACY_OPERATOR=true`. This is an
+explicit migration action, not a persistent fallback credential:
 
 1. Validate the existing `scrypt$<salt>$<digest>` representation without
    changing it.
@@ -242,10 +246,11 @@ When a legacy hash is supplied during first identity initialization:
    transparently upgrade the hash parameters. This does not change the
    password.
 
-After any users exist, `DUMP_LEDGER_OPERATOR_PASSWORD_HASH` is not read as a
-credential and cannot recreate root, reset a password, or provide an alternate
-login. Operators should remove it from deployment configuration after verifying
-the upgraded login. It remains supported only as a first-upgrade input.
+After any users exist, legacy configuration is not read as a credential and
+cannot recreate root, reset a password, or provide an alternate login.
+Operators should remove both variables after verifying the upgraded login.
+Without the explicit import flag, deleting or losing `auth.sqlite` cannot
+silently restore the former password; startup fails closed instead.
 
 Existing sessions are process-local and are not migrated. Requiring one login
 after the process upgrade is acceptable; requiring a new password is not.

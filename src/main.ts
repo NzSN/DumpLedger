@@ -108,6 +108,7 @@ export async function main(): Promise<void> {
     identity = initializeIdentity({
       dataRoot,
       legacyPasswordHash,
+      allowLegacyImport: process.env.DUMP_LEDGER_IMPORT_LEGACY_OPERATOR === "true",
       setupToken: process.env.DUMP_LEDGER_SETUP_TOKEN,
       probe: engine,
       interactiveTerminal: process.stdout.isTTY === true,

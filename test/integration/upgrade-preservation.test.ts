@@ -137,6 +137,7 @@ test("populated pre-upgrade ledger is preserved and root logs in without setup",
   const identity = initializeIdentity({
     dataRoot,
     legacyPasswordHash: hash,
+    allowLegacyImport: true,
     setupToken: undefined,
     probe: { hasDomainHistory: () => hadHistory },
     interactiveTerminal: false,

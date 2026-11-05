@@ -139,10 +139,13 @@ users: set `DUMP_LEDGER_SETUP_TOKEN` to the output of `generate:setup-token`
 at `/setup`. An interactive terminal without that variable prints a one-time
 code once. Do not commit either value.
 
-An existing deployment that still has `DUMP_LEDGER_OPERATOR_PASSWORD_HASH`
-imports that hash once into the enabled admin user `root` and does not show
-setup. After `root` signs in with the previous password, remove the legacy
-variable. It is not a credential once any user exists.
+For a one-time upgrade from the single-operator version, set both
+`DUMP_LEDGER_OPERATOR_PASSWORD_HASH` and
+`DUMP_LEDGER_IMPORT_LEGACY_OPERATOR=true`. This explicitly imports the old
+hash into the enabled admin user `root` and does not show setup. After `root`
+signs in with the previous password, remove both variables. Without the
+explicit import flag, an empty identity database never silently restores the
+legacy credential; startup fails closed and requires offline recovery.
 
 Browser sessions are in memory and end when the process restarts. Back up both
 `ledger.sqlite` and `auth.sqlite`; a transfer export contains only the domain
@@ -163,6 +166,8 @@ Assign the two printed values to the corresponding environment variables:
 ```sh
 export DUMP_LEDGER_GRANT_KEY='<unpadded-base64url, at least 32 decoded bytes>'
 export DUMP_LEDGER_OPERATOR_PASSWORD_HASH='<generated scrypt value>'
+# Only for the one-time legacy-operator upgrade; remove after verifying login.
+export DUMP_LEDGER_IMPORT_LEGACY_OPERATOR=true
 npm start
 ```
 
@@ -172,6 +177,8 @@ remains interactive:
 ```powershell
 $env:DUMP_LEDGER_GRANT_KEY = npm run --silent generate:grant-key
 $env:DUMP_LEDGER_OPERATOR_PASSWORD_HASH = npm run --silent generate:operator-password-hash
+# Only for the one-time legacy-operator upgrade; remove after verifying login.
+$env:DUMP_LEDGER_IMPORT_LEGACY_OPERATOR = "true"
 npm start
 ```
 

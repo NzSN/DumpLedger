@@ -94,8 +94,10 @@ startup classification.
    history plus missing identity state and missing legacy hash must fail before
    listening, not open setup.
 3. Import the legacy hash into enabled admin `root` exactly once, atomically
-   with `initial_root_created_at`. Once users exist, ignore the legacy variable
-   as a credential.
+   with `initial_root_created_at`, and only when
+   `DUMP_LEDGER_IMPORT_LEGACY_OPERATOR=true` explicitly authorizes migration.
+   Once users exist, ignore legacy configuration as a credential. Without the
+   flag, identity-database loss must fail closed rather than re-import.
 4. Implement canonical 32-byte base64url setup tokens, timing-safe comparison,
    non-TTY behavior, one-time invalidation, and concurrent setup arbitration.
 5. Keep new-password policy separate from legacy verification so existing
