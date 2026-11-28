@@ -53,6 +53,7 @@ describe("role-aware mutation controls", () => {
       () => caseDetailFixture({ grants: [caseGrant("grant-1", "issued")] }),
     );
     fake.setQueryResponder("/api/v1/dumps/dump-9001", () => dumpDetailFixture({ downloadable: true }));
+    fake.setQueryResponder("/api/v1/dumps/dump-9001/analyses", () => ({ analyses: [] }));
     fake.setQueryResponder("/api/v1/symbols", () => ({
       symbols: [
         {
@@ -84,6 +85,8 @@ describe("role-aware mutation controls", () => {
 
     renderWeb(fake, { initialEntries: ["/dumps/dump-9001"] });
     await screen.findByText("minidump.dmp");
+    expect(await screen.findByRole("heading", { name: "Analysis reports" })).toBeTruthy();
+    expect(await screen.findByText("No analysis reports yet")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Download original dump" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Update retention" })).toBeNull();
     cleanup();
@@ -98,6 +101,7 @@ describe("role-aware mutation controls", () => {
     const fake = new OperatorFakeHttpClient();
     fake.preAuthenticate("analyst");
     fake.setQueryResponder("/api/v1/dumps/dump-9001", () => dumpDetailFixture({ downloadable: true }));
+    fake.setQueryResponder("/api/v1/dumps/dump-9001/analyses", () => ({ analyses: [] }));
     fake.setQueryResponder("/api/v1/symbols", () => ({
       symbols: [
         {
@@ -116,6 +120,7 @@ describe("role-aware mutation controls", () => {
 
     renderWeb(fake, { initialEntries: ["/dumps/dump-9001"] });
     await screen.findByText("minidump.dmp");
+    expect(await screen.findByRole("heading", { name: "Analysis reports" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Download original dump" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Update retention" })).toBeNull();
     cleanup();

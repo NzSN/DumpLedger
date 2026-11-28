@@ -14,6 +14,8 @@
  *   - Symbol coverage is report-only: every inspected module shows its debug
  *     identity and whether the symbol store has the artifact. Missing symbols
  *     never gate dump availability.
+ *   - Analysis reports are a separate read of the compact v1 list, mounted
+ *     only when the session has `analysis.read`. Analyzer text stays text.
  */
 
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
@@ -47,6 +49,7 @@ import {
 import { formatUtcTimestamp, formatBytes } from "../../shared/format";
 import { ActivityTimeline } from "../cases/activity-timeline";
 import { SymbolCoverageList } from "../symbols/SymbolLinkageLists";
+import { AnalysisReportsPanel } from "./AnalysisReportsPanel";
 
 export const DEFAULT_RETENTION_DAYS = 30;
 
@@ -243,6 +246,7 @@ function DumpDetailReady({
   readonly onReload: () => void;
 }): ReactNode {
   const canManageRetention = usePermission("retention.manage");
+  const canReadAnalyses = usePermission("analysis.read");
   const retentionAllowed = detail.phase === "available" || detail.phase === "rejected";
   return (
     <>
@@ -264,6 +268,7 @@ function DumpDetailReady({
           >
             <SymbolCoverageList entries={detail.symbolCoverage} />
           </Panel>
+          {canReadAnalyses ? <AnalysisReportsPanel dumpId={detail.dumpId} phase={detail.phase} /> : null}
           <Panel title="Lifecycle activity" subtitle="Audited events for this dump.">
             <ActivityTimeline items={detail.activity} />
           </Panel>

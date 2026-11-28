@@ -140,6 +140,9 @@ separately per the repository PR convention.
 ## Deferred
 
 - AI4: query-scoped export bundles, long-poll `?wait=`, webhooks.
-- Web UI display of analysis reports (API-only in v1; when scheduled,
-  `facts` render as text, never markup — see the design's security section).
+- Web UI display of analysis reports — first slice done. Dump detail lists
+  the compact v1 reports (newest first, text only) for sessions with
+  `analysis.read`, and can lazy-load a rich v2 body as pretty-printed text
+  when a row hints at schema version 2. No submit form and no structured
+  report viewer in this slice.
 - Per-analyzer distinct token digests (design open question 2).

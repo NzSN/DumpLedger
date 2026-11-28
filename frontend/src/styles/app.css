@@ -1118,3 +1118,38 @@ input::placeholder { color: var(--text-disabled); }
   cursor: pointer;
 }
 .theme-select:hover { color: var(--text); background: var(--bg-surface-secondary); }
+
+/* ---------------------------------------------------------------------------
+ * 23. Analysis reports on dump detail.
+ *     Analyzer strings are untrusted. These rules only wrap and set a
+ *     monospace face; they never interpret the text as markup.
+ * ------------------------------------------------------------------------- */
+.analysis-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.analysis-report { min-width: 0; margin: 0; }
+.analysis-report-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem .9rem;
+}
+.analysis-summary,
+.analysis-text,
+.analysis-fact-key {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.analysis-summary { margin: .55rem 0 0; }
+.analysis-facts { margin-top: .7rem; }
+.analysis-pre {
+  margin: .7rem 0 0;
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: .78em;
+}
+.analysis-facts .analysis-pre { margin: 0; }
+.analysis-rich-notice { margin: .6rem 0 0; color: var(--text-muted); font-size: 13px; }
+.analysis-cap-note { margin: 0 0 .8rem; }
+.analysis-actions { margin: .7rem 0 0; }

@@ -2,7 +2,10 @@
 
 Status: milestones AI1–AI3 implemented (2026-10-13; model-interface
 bindings regenerated against the current Mirrors compiler under the option-1
-toolchain decision). AI4 remains deferred. Defines how an external, machine-driven analyzer consumes
+toolchain decision). AI4 remains deferred. The operator dump-detail page
+renders stored analysis reports as text, never as HTML or Markdown.
+
+Defines how an external, machine-driven analyzer consumes
 DumpLedger as its dump catalog: discovery, change tracking, byte retrieval,
 and analysis write-back. The analyzer stays a separate process and deployment;
 DumpLedger remains catalog, vault, symbol store, and record of verdicts — it
@@ -339,9 +342,10 @@ route's rule: the server clock is authoritative.
   identity: distinct analyzer deployments with distinct trust requirements
   need distinct configured digests, which v1 does not support (Open
   questions).
-- Analysis `facts` are stored, later-rendered JSON: the same untrusted-input
-  discipline as dump `originalName` applies — bounded size at decode, and the
-  web UI renders them as text, never markup.
+- Analysis `facts` are stored JSON: the same untrusted-input discipline as
+  dump `originalName` applies — bounded size at decode. The operator dump
+  detail page renders facts, summary, kind, analyzer attribution, and rich
+  report JSON as text, never markup.
 
 ## Test and model strategy
 

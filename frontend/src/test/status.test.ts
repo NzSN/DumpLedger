@@ -10,6 +10,7 @@ import {
   caseStatusPresentation,
   dumpPhasePresentation,
   grantStatePresentation,
+  analysisOutcomePresentation,
   integrityStatusPresentation,
   validationStatePresentation,
 } from "../shared/status";
@@ -39,5 +40,10 @@ describe("status presentation helpers", () => {
     expect(validationStatePresentation("invalid").tone).toBe("bad");
     expect(integrityStatusPresentation("ok").tone).toBe("good");
     expect(integrityStatusPresentation("degraded").tone).toBe("warn");
+  });
+
+  it("labels analysis outcomes", () => {
+    expect(analysisOutcomePresentation("completed")).toEqual({ tone: "good", label: "Completed" });
+    expect(analysisOutcomePresentation("failed")).toEqual({ tone: "bad", label: "Failed" });
   });
 });

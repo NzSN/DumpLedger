@@ -62,6 +62,9 @@ function renderStandalone(
 }
 
 function renderDumpDetail(fake: OperatorFakeHttpClient): void {
+  // Dump detail now also reads the analysis list once the dump is ready.
+  // These cases cover dump facts, so the list stays empty.
+  fake.setQueryResponder("/api/v1/dumps/dump-9001/analyses", () => ({ analyses: [] }));
   renderFeaturePage(fake, <DumpDetailPage />, { entry: "/dumps/dump-9001", path: "/dumps/:dumpId" });
 }
 

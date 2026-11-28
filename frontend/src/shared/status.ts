@@ -5,6 +5,7 @@
  */
 
 import type {
+  AnalysisOutcome,
   CaseAction,
   CaseStatus,
   CoverageKind,
@@ -139,6 +140,16 @@ export function importStatusPresentation(status: ImportStatus): StatusPresentati
       return { tone: "info", label: "Running" };
     case "finished":
       return { tone: "good", label: "Finished" };
+    case "failed":
+      return { tone: "bad", label: "Failed" };
+  }
+}
+
+/** Analysis write-back outcome. `kind` stays a plain string and is not mapped here. */
+export function analysisOutcomePresentation(outcome: AnalysisOutcome): StatusPresentation {
+  switch (outcome) {
+    case "completed":
+      return { tone: "good", label: "Completed" };
     case "failed":
       return { tone: "bad", label: "Failed" };
   }

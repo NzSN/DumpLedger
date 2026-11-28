@@ -743,8 +743,9 @@ dump, ordered by `(createdAt, analysisId)`:
 ```
 
 An unknown dump is `404 not_found`; a dump with no reports is an empty array
-with `200`. Both routes accept the operator session or the analyzer bearer
-token: the `POST` under the same pinned precedence as the other
+with `200`. The operator dump page reads this v1 list for a session that
+holds `analysis.read`. Both routes accept the operator session or the
+analyzer bearer token: the `POST` under the same pinned precedence as the other
 analyzer-scoped routes (any `Authorization` header selects the bearer path
 only), with session callers needing the CSRF token and Origin evidence like
 every other mutation. A dump holds at most 64 reports; a 65th distinct

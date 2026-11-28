@@ -9,6 +9,8 @@
 
 import type {
   ActivityItem,
+  AnalysisOutcome,
+  AnalysisReport,
   CaseAction,
   CaseDetailResponse,
   CaseGrantSummary,
@@ -163,6 +165,39 @@ export function dumpDetailFixture(overrides: DumpDetailOverrides = {}): DumpDeta
         activityItem("2026-09-01T11:00:00.000Z", "DumpReceived"),
         activityItem("2026-09-01T11:02:00.000Z", "DumpValidated", "valid"),
       ],
+  };
+}
+
+export interface AnalysisReportOverrides {
+  readonly analysisId?: string;
+  readonly dumpId?: string;
+  readonly name?: string;
+  readonly version?: string;
+  readonly kind?: string;
+  readonly inputSha256?: string;
+  readonly outcome?: AnalysisOutcome;
+  readonly summary?: string;
+  readonly createdAt?: string;
+  readonly facts?: Readonly<Record<string, unknown>>;
+  readonly duplicateOf?: string | null;
+}
+
+/** One stored analysis report. Analyzer strings are data, including hostile text. */
+export function analysisReportFixture(overrides: AnalysisReportOverrides = {}): AnalysisReport {
+  return {
+    analysisId: overrides.analysisId ?? "analysis-1001",
+    dumpId: overrides.dumpId ?? "dump-9001",
+    analyzer: {
+      name: overrides.name ?? "dumpanalyzer",
+      version: overrides.version ?? "1.0.0",
+    },
+    kind: overrides.kind ?? "triage",
+    inputSha256: overrides.inputSha256 ?? "ab".repeat(32),
+    outcome: overrides.outcome ?? "completed",
+    summary: overrides.summary ?? "Triage finished",
+    createdAt: overrides.createdAt ?? "2026-09-02T08:00:00.000Z",
+    ...(overrides.facts === undefined ? {} : { facts: overrides.facts }),
+    ...(overrides.duplicateOf === undefined ? {} : { duplicateOf: overrides.duplicateOf }),
   };
 }
 

@@ -38,8 +38,8 @@ bounded production job processes explicitly assigned `purge_at` values. The
 analyzer integration surface (bearer-token catalog reads, resumable audit
 event feed, analysis write-back) and signed webhook push notifications
 (operator-registered, `DUMP_LEDGER_WEBHOOKS=on`) are shipped. The current web
-UI exposes the central customer/case/grant/dump paths and basic operational
-health.
+UI exposes the central customer/case/grant/dump paths, analysis reports on
+dump detail, and basic operational health.
 
 The following product-design items are still targets rather than shipped
 behavior: local operator file import, case notes, external issue links, a direct
@@ -175,7 +175,7 @@ The first release contains only these pages:
 1. **Cases** — searchable by case ID, customer, status, dump ID, or hash.
 2. **Case detail** — notes, external issue link, dumps, and upload grants.
 3. **Dump detail** — lifecycle, coverage, exception metadata, hash, retention,
-   download, and purge.
+   download, purge, and analysis reports already stored against the dump.
 4. **Customers** — customer identity and related cases.
 5. **Operations** — vault health, remaining disk, failed intake, and backups.
 
