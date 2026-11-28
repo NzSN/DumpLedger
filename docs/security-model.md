@@ -228,6 +228,9 @@ session. The token is bearer-equivalent and otherwise read-only.
   returns `200` with the existing report — no new row and no second audit
   event. Fresh records audit `RecordAnalysis`, which surfaces on the event
   feed like every other action.
+- **Untrusted report text.** Analyzer-supplied summary, kind, name, version,
+  facts, and rich-report JSON are untrusted input. The operator dump page
+  renders them as text only.
 - **Feed sensitivity.** The audit event feed exposes details that are already
   constrained to identifiers and outcomes — never dump contents, upload-grant
   secrets, session material, or bearer tokens — and the response decoder
