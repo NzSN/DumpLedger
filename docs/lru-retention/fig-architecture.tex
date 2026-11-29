@@ -1,0 +1,114 @@
+
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  >=Stealth,
+  x=1mm, y=1mm,
+  line cap=round,
+  line join=round,
+  box/.style={
+    draw=black!72, rounded corners=1.2pt, align=center,
+    inner xsep=3.2pt, inner ysep=2.6pt, line width=0.5pt, fill=white},
+  ops/.style={box, fill=blue!8, align=center},
+  io/.style={box, fill=cyan!7, align=center},
+  led/.style={box, fill=green!8, align=left},
+  sch/.style={box, fill=orange!10, align=left},
+  vlt/.style={box, fill=black!7, align=left},
+  arr/.style={-Stealth, line width=0.55pt, draw=black!68},
+  darr/.style={arr, densely dashed},
+  lab/.style={font=\sffamily\tiny, text=black!58, inner sep=0.6pt, align=center},
+]
+% Canvas is 160mm wide. Top-left of the operator bar is (0,0).
+
+\node[ops, text width=154mm, minimum width=154mm, anchor=north west] (ops) at (0,0) {%
+  \textbf{Operations UI}\,/\,operator\\[0.6pt]
+  {\tiny Disposition (\textbf{Work needed} / \textbf{Release for automatic
+  archive}), explicit \texttt{purge\_at}, explicit symbol archive, restore of
+  archived dumps and PDBs; lists archived objects; displays effective
+  modes and windows, last-pass time, candidate and blocker counts, last-use
+  reason, and why an object is protected.}};
+
+\node[io, text width=35.5mm, minimum width=35.5mm, minimum height=24mm, anchor=north west] (dump) at (0,-17.5) {%
+  \textbf{Dump content GET}\\[0.8pt]
+  {\tiny Authorized download; reader reservation; open and size-check; persist
+  touch before the response.}};
+
+\node[io, text width=35.5mm, minimum width=35.5mm, minimum height=24mm, anchor=north west] (sym) at (39.5,-17.5) {%
+  \textbf{SymSrv listeners}\\[0.8pt]
+  {\tiny Both listeners share the same open path. A resolved PDB open advances
+  PDB recency. Hits stay out of the audit feed.}};
+
+\node[io, text width=35.5mm, minimum width=35.5mm, minimum height=24mm, anchor=north west] (ing) at (79.0,-17.5) {%
+  \textbf{Ingest and acceptance}\\[0.8pt]
+  {\tiny Local seal; acceptance or rejection with retained bytes; first-reference
+  edges; identity-keyed index; a match against an archived identity restores
+  in place.}};
+
+\node[io, text width=35.5mm, minimum width=35.5mm, minimum height=24mm, anchor=north west] (an) at (118.5,-17.5) {%
+  \textbf{Analysis write-back}\\[0.8pt]
+  {\tiny Fresh compact analysis or first canonical detail; returns disposition
+  to \textbf{Work needed}; cannot \textbf{Release}.}};
+
+\node[led, text width=154mm, minimum width=154mm, anchor=north west] (led) at (0,-47.5) {%
+  \textbf{SQLite ledger}\quad{\tiny (single writer with the scheduler)}\\[1pt]
+  {\tiny Recency $u$ and last-use reason, updated by $\max(u,t_e)$;
+  disposition $\delta$; optional deadline $\pi=\texttt{purge\_at}$;
+  dump phase $\phi$; PDB phase $\psi$; warm-reference index $R$ on
+  $(\textit{debug file},\,\textit{canonical debug id},\,\textit{dump id})$;
+  linkage status $L$; symbol \textsf{archiving} intent, reserved identity, and
+  completion receipts.}};
+
+\node[sch, text width=92mm, minimum width=92mm, minimum height=32mm, anchor=north west] (sch) at (0,-66.0) {%
+  \textbf{Single-writer retention scheduler}\\[1pt]
+  {\tiny Independent modes $\mu_{\mathrm{d}},\mu_{\mathrm{p}}\in\{\textsf{off},\textsf{preview},\textsf{enforce}\}$,
+  default \textsf{off}. Windows $w_{\mathrm{d}}{=}30$, $w_{\mathrm{p}}{=}90$ days
+  (startup settings). One interval and one batch budget $B$ (defaults $60\mathrm{s}$, $32$).}\\[1.4pt]
+  {\tiny Pass order: retry pending archives; service explicit deadlines; alternate
+  cold dumps and PDBs. Claim-time rechecks share the write transaction with archive
+  intent. Preview never claims. Dumps use \textsf{BeginArchive}/\textsf{FinishArchive};
+  symbols use a durable \textsf{archiving} state.}};
+
+\node[vlt, text width=58mm, minimum width=58mm, minimum height=32mm, anchor=north west] (vlt) at (96,-66.0) {%
+  \textbf{Vault}\\[1pt]
+  {\tiny Immutable vault IDs for dump and PDB bytes.}\\[2pt]
+  {\tiny Listeners open live bytes here. The scheduler does not unlink vault objects.
+  \textsf{BeginArchive} disables live serving; \textsf{FinishArchive} commits a durable
+  archived mark. Bytes remain in the vault.}};
+
+\node[box, fill=yellow!9, text width=154mm, minimum width=154mm, anchor=north west, align=left] (note) at (0,-102.5) {%
+  \textbf{Control versus data.}
+  Solid arrows carry bytes or ledger writes (opens, touches, intents, receipts).
+  Dashed arrows carry operator commands and displayed status.
+  Modes and windows are startup configuration (rejected if invalid). Turning a
+  kind to \textsf{off} stops new automatic archive claims; recovery of committed intents,
+  explicit deadlines, operator restore, and automatic PDB reuse continue in every mode.
+  Disk-pressure alerts are observational and cannot shorten a window.};
+
+% Operator to I/O (commands / status)
+\draw[darr] (ops.south -| dump.north) -- (dump.north);
+\draw[darr] (ops.south -| sym.north) -- (sym.north);
+\draw[darr] (ops.south -| ing.north) -- (ing.north);
+\draw[darr] (ops.south -| an.north) -- (an.north);
+\node[lab] at (80,-16.2) {staff commands and displayed status};
+
+% I/O to ledger
+\draw[arr] (dump.south) -- (dump.south |- led.north)
+  node[lab, pos=0.55, left] {touch after\\successful open};
+\draw[arr] (sym.south) -- (sym.south |- led.north)
+  node[lab, pos=0.55, left, xshift=1pt] {touch / first\\reference};
+\draw[arr] (ing.south) -- (ing.south |- led.north)
+  node[lab, pos=0.55, right, xshift=-1pt] {seed $u$,\\edges, linkage};
+\draw[arr] (an.south) -- (an.south |- led.north)
+  node[lab, pos=0.55, right] {touch $+$\\protect};
+
+% Ledger to scheduler / vault
+\draw[arr] (led.south -| sch.north) -- (sch.north)
+  node[lab, pos=0.45, left] {select, recheck,\\commit intent};
+\draw[arr] ([xshift=6mm] led.south) -- ([xshift=6mm] led.south |- sch.north)
+  node[lab, pos=0.45, right] {receipts,\\phase, cancel};
+\draw[arr] (sch.east) -- (vlt.west)
+  node[lab, midway, below] {archive mark};
+\draw[arr] (led.south -| vlt.north) -- (vlt.north)
+  node[lab, pos=0.5, right] {open path\\records};
+
+% vault opens are described in the Vault node text
+\end{tikzpicture}

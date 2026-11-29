@@ -1,0 +1,115 @@
+// Recency, warmth, and the pin rule, derived from LRURetention.tla.
+// Design model, not a live-system trace and not a TLC state-space dump.
+// Render: dot -Tsvg -o lru-recency-pin.svg lru-recency-pin.dot
+
+digraph RecencyPin {
+  graph [
+    rankdir=TB
+    bgcolor="white"
+    fontname="Helvetica"
+    fontsize=14
+    label="Recency, warmth, and the pin rule — LRURetention.tla\nTLA+ design model, not a live-system trace"
+    labelloc=t
+    pad="0.3"
+    nodesep="0.45"
+    ranksep="0.45"
+    splines=true
+  ];
+  node [fontname="Helvetica", fontsize=11, style="filled", color="#333333"];
+  edge [fontname="Helvetica", fontsize=9, color="#333333"];
+
+  tick [label="Tick    —    clock advances, never backwards\nDoes not write last-use; may make an object cold",
+        shape=box, fillcolor="#72B7B2", fontcolor="white"];
+
+  h_d [label="Dump recency  u(d)    —    updates use max(u, clock) and never shrink",
+       shape=plaintext, fillcolor="none", color="none", fontcolor="#4C78A8", fontsize=12];
+  tick -> h_d [style=invis, weight=50];
+
+  d_adv [label="Advances u(d)", shape=plaintext, fillcolor="none", color="none", fontcolor="#2C5A86"];
+  h_d -> d_adv [style=invis, weight=20];
+  {rank=same; d_touch; d_analyze; d_rel; d_restore;}
+  d_touch   [label="TouchDump\nsuccessful authorized GET", shape=box, fillcolor="#54A24B", fontcolor="white"];
+  d_analyze [label="Analyze\nfresh report or first canonical detail", shape=box, fillcolor="#54A24B", fontcolor="white"];
+  d_rel     [label="SetRelease\nfresh review window", shape=box, fillcolor="#54A24B", fontcolor="white"];
+  d_restore [label="RestoreDump\nfresh inactivity window;\ndoes not postpone purge_at", shape=box, fillcolor="#2E7A2E", fontcolor="white"];
+  d_adv -> d_touch [style=invis];
+  d_u [label="stored last-use  u(d)", shape=box, style="rounded,filled", fillcolor="#D6E4F0"];
+  d_touch -> d_u [penwidth=1.7, weight=10];
+  d_analyze -> d_u [penwidth=1.7, weight=10];
+  d_rel -> d_u [penwidth=1.7, weight=10];
+  d_restore -> d_u [penwidth=1.7, weight=10];
+
+  d_not [label="Does not advance u(d)", shape=plaintext, fillcolor="none", color="none", fontcolor="#666666"];
+  d_u -> d_not [style=invis, weight=10];
+  {rank=same; d_work; d_head; d_replay;}
+  d_work   [label="SetWork", shape=box, fillcolor="#E6E6E6"];
+  d_head   [label="HEAD, 304, catalog,\nfailed open, backup scan\n(no action in the spec)", shape=box, fillcolor="#E6E6E6"];
+  d_replay [label="identical analysis replay\n(no action in the spec)", shape=box, fillcolor="#E6E6E6"];
+  d_not -> d_work [style=invis];
+  d_work -> d_u [style=dashed, color="#888888", arrowhead=tee, label="no", constraint=false];
+  d_head -> d_u [style=dashed, color="#888888", arrowhead=tee, label="no", constraint=false];
+  d_replay -> d_u [style=dashed, color="#888888", arrowhead=tee, label="no", constraint=false];
+
+  h_p [label="PDB recency  u(p)    —    updates use max(u, clock) and never shrink",
+       shape=plaintext, fillcolor="none", color="none", fontcolor="#E45756", fontsize=12];
+  d_head -> h_p [style=invis, weight=50];
+
+  p_adv [label="Advances u(p)", shape=plaintext, fillcolor="none", color="none", fontcolor="#8B2E1F"];
+  h_p -> p_adv [style=invis, weight=20];
+  {rank=same; p_touch; p_first; p_reuse;}
+  p_touch [label="TouchPdb\nsuccessful SymSrv GET that opens the bytes", shape=box, fillcolor="#54A24B", fontcolor="white"];
+  p_first [label="FirstRef\nfirst dump to record this identity against the PDB", shape=box, fillcolor="#54A24B", fontcolor="white"];
+  p_reuse [label="RestorePdb / ReusePdb\nand dump-restore bundled reuse", shape=box, fillcolor="#2E7A2E", fontcolor="white"];
+  p_adv -> p_touch [style=invis];
+  p_u [label="stored last-use  u(p)", shape=box, style="rounded,filled", fillcolor="#F8D0A8"];
+  p_touch -> p_u [penwidth=1.7, weight=10];
+  p_first -> p_u [penwidth=1.7, weight=10];
+  p_reuse -> p_u [penwidth=1.7, weight=10];
+
+  p_not [label="Does not advance u(p)", shape=plaintext, fillcolor="none", color="none", fontcolor="#666666"];
+  p_u -> p_not [style=invis, weight=10];
+  {rank=same; p_add; p_dup;}
+  p_add [label="AddRef\nsubsequent dump, same key", shape=box, fillcolor="#E6E6E6"];
+  p_dup [label="duplicate ingest, cache hit,\nHEAD / 304 / miss  (no action in the spec)", shape=box, fillcolor="#E6E6E6"];
+  p_not -> p_add [style=invis];
+  p_add -> p_u [style=dashed, color="#888888", arrowhead=tee, label="does not fabricate use", constraint=false];
+  p_dup -> p_u [style=dashed, color="#888888", arrowhead=tee, label="no", constraint=false];
+
+  tick -> d_u [style=dashed, color="#2A6A66", fontcolor="#2A6A66", label="may expire the window", constraint=false];
+  tick -> p_u [style=dashed, color="#2A6A66", fontcolor="#2A6A66", label="may expire the window", constraint=false];
+
+  h_w [label="Coldness, warmth, and the pin rule",
+       shape=plaintext, fillcolor="none", color="none", fontcolor="#666666", fontsize=12];
+  p_add -> h_w [style=invis, weight=50];
+
+  {rank=same; dc; dw;}
+  dc [label="DumpCold    u(d) + DumpWindow ≤ clock", shape=note, fillcolor="#F8D7DA"];
+  dw [label="DumpWarm    u(d) + DumpWindow > clock", shape=note, fillcolor="#D4EDDA"];
+  {rank=same; pc; pw;}
+  pc [label="PdbCold    u(p) + PdbWindow ≤ clock", shape=note, fillcolor="#F8D7DA"];
+  pw [label="PdbWarm    u(p) + PdbWindow > clock", shape=note, fillcolor="#D4EDDA"];
+  h_w -> dc [style=invis, weight=10];
+  dc -> pc [style=invis, weight=10];
+  d_u -> dc [weight=4];
+  d_u -> dw [weight=4];
+  p_u -> pc [weight=4];
+  p_u -> pw [weight=4];
+
+  wr [label="WarmRef(p, d)  holds iff all three are true:\n(1) index edge (κ(p), d) is in R\n(2) d is Retained — available, rejected with bytes, or archiving\n(3) DumpWarm(d) — the dump is still inside its own window",
+      shape=note, fillcolor="#FFF2CC", color="#A67C00"];
+  hw [label="HasWarmRef(p)  blocks CandP and automatic FinishLruPdb",
+      shape=note, fillcolor="#FFE08A", color="#A67C00"];
+  dw -> wr [label="required", weight=8];
+  wr -> hw [penwidth=1.7, weight=10];
+
+  {rank=same; cold; tomb; own;}
+  cold [label="A cold retained dump, including\nWork needed past the dump window,\ndoes not pin the PDB",
+        shape=box, style="rounded,filled", fillcolor="#F8D7DA"];
+  tomb [label="A finished archive does not pin.\nIndex edges may remain for restore;\nthey do not pin while the dump is archived.",
+        shape=box, style="rounded,filled", fillcolor="#F8D7DA"];
+  own [label="The PDB can still remain for its own\nwindow, or because a SymSrv hit\ncounted as a successful open.",
+       shape=box, style="rounded,filled", fillcolor="#D4EDDA"];
+  hw -> cold [style=invis, weight=10];
+  cold -> wr [style=dashed, color="#E45756", fontcolor="#E45756", arrowhead=tee, label="not WarmRef", constraint=false];
+  tomb -> wr [style=dashed, color="#E45756", fontcolor="#E45756", arrowhead=tee, label="not WarmRef", constraint=false];
+}

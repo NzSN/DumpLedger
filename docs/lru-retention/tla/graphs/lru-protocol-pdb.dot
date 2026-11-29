@@ -1,0 +1,153 @@
+// PDB-side action / control-flow graph of LRURetention.tla, including
+// the warm-reference pin rule and cancel-on-recheck path.
+// Design model, not a live-system trace and not the full TLC state space.
+// Render: dot -Tsvg -o lru-protocol-pdb.svg lru-protocol-pdb.dot
+
+digraph PdbProtocol {
+  graph [
+    rankdir=TB
+    bgcolor="white"
+    fontname="Helvetica"
+    fontsize=14
+    label="PDB protocol and pin rule — LRURetention.tla\nArchive, not delete.  TLA+ design model, not a live-system trace"
+    labelloc=t
+    pad="0.25"
+    nodesep="0.40"
+    ranksep="0.42"
+    splines=true
+    newrank=true
+  ];
+  node [fontname="Helvetica", fontsize=11, style="filled", color="#333333"];
+  edge [fontname="Helvetica", fontsize=9, color="#333333"];
+
+  _b0 [shape=point, width=0, height=0, style=invis];
+  _b1 [shape=point, width=0, height=0, style=invis];
+  _b2 [shape=point, width=0, height=0, style=invis];
+  _b3 [shape=point, width=0, height=0, style=invis];
+  _b4 [shape=point, width=0, height=0, style=invis];
+  _b0 -> _b1 -> _b2 -> _b3 -> _b4 [style=invis, weight=200];
+
+  subgraph cluster_modes {
+    label="PDB LRU mode  (default off)";
+    fontsize=11;
+    style="rounded,filled";
+    fillcolor="#F6F0FA";
+    color="#8B6BAE";
+    {rank=same; m_off; m_preview; m_enforce;}
+    m_off [label="off", shape=box, style="rounded,filled", fillcolor="white", color="#8B6BAE"];
+    m_preview [label="preview", shape=box, style="rounded,filled", fillcolor="white", color="#8B6BAE"];
+    m_enforce [label="enforce", shape=box, style="rounded,filled", fillcolor="#8B6BAE", fontcolor="white"];
+    m_note [label="off and preview write no automatic PDB archive claim (PreviewPurity).\nFinish, Cancel, explicit archive, RestorePdb, and ReusePdb still run in every mode.\nAutomatic reuse is not an LRU claim.",
+            shape=note, fillcolor="#F3E8FB", fontsize=10];
+    m_off -> m_preview -> m_enforce [style=invis];
+    m_off -> m_note [style=invis];
+  }
+  {rank=same; _b0; m_off;}
+
+  subgraph cluster_pin {
+    label="Pin rule  (Ayden's correction)";
+    fontsize=11;
+    style="rounded,filled";
+    fillcolor="#FFF8E7";
+    color="#C9A227";
+
+    {rank=same; p_warm; p_cold; p_link;}
+    p_warm [label="WarmRef(p, d)\nindex edge  ∧  Retained(d)\n∧  dump still inside its own window",
+            shape=note, fillcolor="#FFF2CC"];
+    p_cold [label="These do not pin the PDB:\n• cold retained dump, including\n  Work needed past the dump window\n• finished archive",
+            shape=note, fillcolor="#F8D7DA"];
+    p_link [label="LinkageReady\nno pending intake inspection;\nno retained available dump with\nunindexed, parse-failed, or\nunverified linkage",
+            shape=note, fillcolor="#FFF2CC"];
+    p_has [label="HasWarmRef(p)  —  some WarmRef exists\n(across customers and cases; through dump archiving, while warm)",
+           shape=note, fillcolor="#FFE08A"];
+    p_warm -> p_has;
+    p_cold -> p_has [style=dashed, color="#E45756", fontcolor="#E45756", arrowhead=tee, label="not WarmRef"];
+  }
+  {rank=same; _b1; p_has;}
+
+  subgraph cluster_elig {
+    label="Automatic PDB eligibility";
+    fontsize=11;
+    style="rounded,filled";
+    fillcolor="#FFF8E7";
+    color="#C9A227";
+    {rank=same; p_cand; p_claim;}
+    p_cand [label="CandP\nlive, present, PDB-cold,\nLinkageReady,  ¬ HasWarmRef",
+            shape=note, fillcolor="#FFF2CC"];
+    p_claim [label="ClaimableP   =   CandP  ∧  PDB mode = enforce",
+             shape=note, fillcolor="#FFE08A"];
+    p_cand -> p_claim;
+  }
+  {rank=same; _b2; p_cand;}
+
+  p_has  -> p_cand [style=dashed, color="#E45756", fontcolor="#E45756", arrowhead=tee, label="blocks"];
+  p_link -> p_cand [style=dashed, color="#A67C00"];
+  m_enforce -> p_claim [style=dashed, color="#8B6BAE", fontcolor="#8B6BAE", label="required"];
+
+  subgraph cluster_life {
+    label="Two-phase archive: claim, final recheck, finish or cancel";
+    fontsize=11;
+    style="rounded,filled";
+    fillcolor="#FBF3EA";
+    color="#E45756";
+
+    p_live [label="live   (bytes present)",
+            shape=box, style="rounded,filled", fillcolor="#F8D0A8"];
+
+    {rank=same; a_begin; a_explicit;}
+    a_begin [label="BeginLruPdb\nClaimableP, no active reader",
+             shape=box, fillcolor="#E45756", fontcolor="white"];
+    a_explicit [label="ExplicitPdb\noperator archive; allowed\neven with warm references",
+                shape=box, fillcolor="#54A24B", fontcolor="white"];
+
+    env [label="TouchPdb — successful SymSrv GET; advances last-use.\nFirstRef — first dump to record this identity; advances PDB recency;\n            allowed while the PDB is live or still archiving (bytes present).\nAddRef — subsequent dump against a live or archiving PDB; does not invent use.\nReusePdb — a live dump newly records a matching identity against an archived PDB.",
+         shape=note, fillcolor="#EAF6EA", color="#54A24B", fontsize=10];
+
+    {rank=same; p_lru; p_exp;}
+    p_lru [label="archiving\ntrigger = lru",
+           shape=box, style="rounded,filled", fillcolor="#F2A97E"];
+    p_exp [label="archiving\ntrigger = explicit",
+           shape=box, style="rounded,filled", fillcolor="#F2A97E"];
+
+    {rank=same; a_unlink; a_cancel; a_unex;}
+    a_unlink [label="FinishLruPdb  (automatic)\nfinal recheck: ¬ HasWarmRef\nand LinkageReady; no reader;\nbytes stay present",
+              shape=box, fillcolor="#B83B3B", fontcolor="white"];
+    a_cancel [label="CancelPdb\nHasWarmRef  or  ¬ LinkageReady\nrestore live serving",
+              shape=box, fillcolor="#F58518", fontcolor="white"];
+    a_unex [label="FinishExplicitPdb\nno warm-ref recheck;\nreaders must have drained;\nbytes stay present",
+            shape=box, fillcolor="#B83B3B", fontcolor="white"];
+
+    p_gone [label="archived\nbytes retained, not live-served;\ncompletion receipt recorded",
+            shape=box, style="rounded,filled", fillcolor="#B83B3B", fontcolor="white"];
+
+    p_claim    -> a_begin   [penwidth=1.7, weight=5];
+    p_live     -> a_begin   [style=invis];
+    a_begin    -> p_lru     [penwidth=1.7, weight=8];
+    p_live     -> a_explicit;
+    a_explicit -> p_exp     [penwidth=1.7, weight=8];
+    p_lru      -> a_unlink  [penwidth=1.7, label="¬ HasWarmRef  ∧  LinkageReady", weight=5];
+    a_unlink   -> p_gone    [penwidth=1.7, weight=8];
+    p_lru      -> a_cancel  [penwidth=1.7, color="#F58518", fontcolor="#B35C00", label="HasWarmRef  or  ¬ LinkageReady"];
+    a_cancel   -> p_live    [penwidth=1.7, color="#F58518", fontcolor="#B35C00", label="restore serving"];
+    p_exp      -> a_unex    [penwidth=1.7, weight=5];
+    a_unex     -> p_gone    [penwidth=1.7, weight=8];
+    p_live     -> env [style=dashed, color="#54A24B", arrowsize=0.7];
+    p_lru      -> env [style=dashed, color="#54A24B", arrowsize=0.7, label="FirstRef / AddRef\nmay arrive mid-archive"];
+
+    {rank=same; a_restorep; a_reusep;}
+    a_restorep [label="RestorePdb  (operator)\nbytes present; same ID; IdentityFree;\nevery mode; recency = max",
+                shape=box, fillcolor="#2E7A2E", fontcolor="white"];
+    a_reusep [label="ReusePdb  (automatic)\nnew live-dump edge; IdentityFree;\nevery mode; not an LRU claim",
+              shape=box, fillcolor="#2E7A2E", fontcolor="white"];
+    p_gone     -> a_restorep [penwidth=1.7, color="#2E7A2E", fontcolor="#1B5E20", label="operator restore"];
+    a_restorep -> p_live     [penwidth=1.7, color="#2E7A2E"];
+    p_gone     -> a_reusep   [penwidth=1.7, color="#2E7A2E", fontcolor="#1B5E20", label="new recorded identity"];
+    a_reusep   -> p_live     [penwidth=1.7, color="#2E7A2E"];
+  }
+  {rank=same; _b3; p_live;}
+  {rank=same; _b4; p_gone;}
+
+  env    -> p_has [style=dashed, color="#54A24B", fontcolor="#2E7A2E", label="if that dump is still warm"];
+  p_has  -> a_unlink [style=dashed, color="#E45756", fontcolor="#E45756", arrowhead=tee, label="blocks automatic finish"];
+  p_has  -> a_cancel [style=dashed, color="#F58518", fontcolor="#B35C00", label="enables cancel"];
+}
