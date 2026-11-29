@@ -4,7 +4,7 @@ import { parseGeneratedId, type AnalysisId, type AuditEventId, type CaseId, type
 
 export interface Clock { now(): string }
 export interface EntropySource { secret(): string }
-export type DurableCheckpoint = "after_staging_create" | "after_vault_promote" | "after_vault_remove" | "after_symbol_vault_promote" | "after_symbol_vault_remove";
+export type DurableCheckpoint = "after_staging_create" | "after_vault_promote" | "after_vault_remove" | "after_symbol_vault_promote" | "after_symbol_vault_remove" | "before_finish_archive" | "before_finish_symbol_archive";
 export interface FailpointPort { hit(checkpoint: DurableCheckpoint): void }
 
 export class SystemClock implements Clock { now(): string { return new Date().toISOString(); } }

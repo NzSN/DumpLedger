@@ -45,6 +45,13 @@ export interface ModuleFact {
   readonly debugFile?: string;
   /** SymSrv debug id from the module's CodeView record; absent when unusable. */
   readonly debugId?: string;
+  /**
+   * CodeView identity status for LRU linkage. `present` implies debugFile/debugId.
+   * `absent` is a missing record (no usable store key). `unreadable` is a parse
+   * or truncation failure that could conceal an identity. Omitted on facts
+   * written before this field existed.
+   */
+  readonly cvRecord?: "absent" | "present" | "unreadable";
 }
 
 export interface MinidumpFacts {
@@ -385,9 +392,9 @@ function inspectModules(source: RandomAccessSource, entry: DirectoryEntry): read
       baseOfImage: descriptor.readBigUInt64LE(0),
       sizeOfImage: descriptor.readUInt32LE(8),
       timestamp: descriptor.readUInt32LE(16),
-      ...(identity === undefined
-        ? {}
-        : { debugFile: identity.debugFile, debugId: identity.debugId }),
+      ...(identity.status === "present"
+        ? { debugFile: identity.debugFile, debugId: identity.debugId, cvRecord: "present" as const }
+        : { cvRecord: identity.status }),
     });
   }
   return modules;
@@ -401,10 +408,12 @@ function inspectModules(source: RandomAccessSource, entry: DirectoryEntry): read
  * bytes) drop `debugFile`/`debugId` for this module only. Aggregate resource
  * exhaustion remains a rejection, just like other structural resource limits.
  */
-function readCodeViewIdentity(source: RandomAccessSource, descriptor: Buffer, budget: MetadataBudget): PdbIdentity | undefined {
+function readCodeViewIdentity(source: RandomAccessSource, descriptor: Buffer, budget: MetadataBudget):
+  | { readonly status: "present"; readonly debugFile: string; readonly debugId: string }
+  | { readonly status: "absent" | "unreadable" } {
   const dataSize = descriptor.readUInt32LE(MODULE_CV_DATA_SIZE_OFFSET);
   const rva = descriptor.readUInt32LE(MODULE_CV_RVA_OFFSET);
-  if (rva === 0 || dataSize === 0) return undefined;
+  if (rva === 0 || dataSize === 0) return { status: "absent" };
   const length = Math.min(dataSize, MAX_MODULE_CV_RECORD_BYTES);
   // Exhaustion is a structural resource failure, never swallowed by the
   // best-effort identity parser below (even malformed records consume work).
@@ -416,9 +425,12 @@ function readCodeViewIdentity(source: RandomAccessSource, descriptor: Buffer, bu
       length,
       "module CodeView record",
     );
-    return parseRsdsCodeViewRecord(record);
+    const parsed = parseRsdsCodeViewRecord(record);
+    return parsed === undefined
+      ? { status: "unreadable" }
+      : { status: "present", debugFile: parsed.debugFile, debugId: parsed.debugId };
   } catch {
-    return undefined;
+    return { status: "unreadable" };
   }
 }
 
