@@ -61,6 +61,7 @@ test("engine inspection port serializes minidump bigint facts and closes the rea
       baseOfImage: "140694844080128",
       sizeOfImage: 4096,
       timestamp: 0,
+      cvRecord: "absent",
     }],
   });
   assert.doesNotThrow(() => JSON.stringify(result.facts));
