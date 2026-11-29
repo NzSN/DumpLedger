@@ -1,0 +1,1798 @@
+
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{setspace}
+\usepackage{titling}
+\setlength{\droptitle}{-1.6em}
+\preauthor{\begin{center}\normalsize}
+\postauthor{\end{center}\vspace{-0.35em}}
+\predate{\begin{center}\normalsize}
+\postdate{\end{center}\vspace{-0.8em}}
+\setstretch{0.92}
+\usepackage[margin=0.85in,bottom=0.62in,footskip=22pt]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{mathpartir}
+\usepackage{array}
+\usepackage{needspace}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{etoolbox}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric,backgrounds}
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.65em}{}
+\titlespacing*{\section}{0pt}{1.05em plus 0.2em}{0.42em plus 0.08em}
+\titlespacing*{\subsection}{0pt}{0.8em plus 0.15em}{0.32em plus 0.06em}
+\usepackage[hyphens]{url}
+\usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
+\hypersetup{pdftitle={Time-Window LRU Retention for Dumps and PDBs in DumpLedger},pdfauthor={Ayden Lin}}
+
+\hyphenation{Dump-Ledger}
+
+\setlist[enumerate]{leftmargin=1.6em,itemsep=0.15em,topsep=0.35em,parsep=0pt}
+\setlist[itemize]{leftmargin=1.4em,itemsep=0.15em,topsep=0.35em,parsep=0pt}
+\setlist[description]{leftmargin=1.4em,itemsep=0.2em,topsep=0.4em,style=nextline,parsep=0pt}
+\AtBeginEnvironment{mathpar}{\small}
+\AtBeginEnvironment{proof}{\small}
+\abovedisplayskip=6pt plus 2pt minus 2pt
+\belowdisplayskip=6pt plus 2pt minus 2pt
+\abovedisplayshortskip=3pt plus 1pt
+\belowdisplayshortskip=4pt plus 1pt
+\floatsep=10pt plus 2pt minus 2pt
+\textfloatsep=12pt plus 2pt minus 2pt
+\intextsep=8pt plus 2pt minus 2pt
+
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{notation}[definition]{Notation}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+% --- typographic conventions (defined again in prose in Section 5) ---
+\newcommand{\kw}[1]{\textsf{#1}}
+\newcommand{\Time}{\mathbb{T}}
+\newcommand{\Nat}{\mathbb{N}}
+\newcommand{\IDd}{\mathbb{I}_{\mathrm{d}}}
+\newcommand{\IDp}{\mathbb{I}_{\mathrm{p}}}
+\newcommand{\Keys}{\mathbb{K}}
+\newcommand{\daylen}{\delta_{\mathrm{day}}}
+\newcommand{\offm}{\kw{off}}
+\newcommand{\prevm}{\kw{preview}}
+\newcommand{\enfm}{\kw{enforce}}
+\newcommand{\Work}{\kw{Work}}
+\newcommand{\Rel}{\kw{Release}}
+\newcommand{\avail}{\kw{available}}
+\newcommand{\rej}{\kw{rejected}}
+\newcommand{\recv}{\kw{receiving}}
+\newcommand{\sealed}{\kw{sealed}}
+\newcommand{\quar}{\kw{quarantined}}
+\newcommand{\deling}{\kw{deleting}}
+\newcommand{\delted}{\kw{deleted}}
+\newcommand{\arching}{\kw{archiving}}
+\newcommand{\archd}{\kw{archived}}
+\newcommand{\liv}{\kw{live}}
+\newcommand{\pres}{\kw{present}}
+\newcommand{\absn}{\kw{absent}}
+\newcommand{\unidx}{\kw{unindexed}}
+\newcommand{\readye}{\kw{readyEmpty}}
+\newcommand{\readyi}{\kw{readyKeys}}
+\newcommand{\pfail}{\kw{parseFail}}
+\newcommand{\unver}{\kw{unverified}}
+\newcommand{\wf}{\kw{wf}}
+\newcommand{\wfcfg}{\kw{config}}
+\newcommand{\wfdrec}{\kw{dumpRec}}
+\newcommand{\wfprec}{\kw{pdbRec}}
+\newcommand{\Ret}{\kw{Retained}}
+\newcommand{\WarmRef}{\kw{WarmRef}}
+\newcommand{\HasWarm}{\kw{HasWarmRef}}
+\newcommand{\LinkR}{\kw{LinkageReady}}
+\newcommand{\CandD}{\kw{Cand}_{\mathrm{d}}}
+\newcommand{\CandP}{\kw{Cand}_{\mathrm{p}}}
+\newcommand{\ClaimD}{\kw{Claimable}_{\mathrm{d}}}
+\newcommand{\ClaimP}{\kw{Claimable}_{\mathrm{p}}}
+\newcommand{\IdentFree}{\kw{IdentFree}}
+\newcommand{\DueD}{\kw{Due}}
+\newcommand{\coldj}{\kw{cold}}
+\newcommand{\warmj}{\kw{warm}}
+\newcommand{\steps}{\mapsto}
+\newcommand{\lsteps}[1]{\mapsto_{#1}}
+\newcommand{\msteps}{\mapsto^{\ast}}
+\newcommand{\fdom}{\mathrm{dom}}
+\newcommand{\botv}{\bot}
+
+\DeclareMathOperator{\dom}{dom}
+
+\title{Time-Window LRU Retention for Dumps and PDBs in DumpLedger}
+\author{Ayden Lin%
+  \thanks{Design intent for the DumpLedger retention proposal.
+  This document is a design note formalizing a proposal under review; it does
+  not describe a shipped or deployed implementation.}}
+\date{29 November 2026}
+
+\begin{document}
+\mprset{sep=0.7em}
+\allowdisplaybreaks[2]
+
+\maketitle
+
+\begin{abstract}
+This design note specifies a proposed time-window least-recently-used (LRU)
+retention feature for DumpLedger, a self-hosted intake ledger for minidumps
+and program-database (PDB) symbol artifacts. When automatic retention is
+enabled, a dump is kept for at least a configurable inactivity window
+(default~$30$~days) after its last use, and a PDB for at least a longer
+window (default~$90$~days). Once a window expires, the scheduler archives
+the least recently used eligible object of that kind first: the object leaves
+the live catalog and live download or SymSrv paths, but vault bytes stay in
+the vault, marked archived, and analysis reports stay associated with the
+archived dump. A PDB stays in live serving only
+while a \emph{warm reference} remains: a retained live dump that is still inside
+its own inactivity window and that records a matching identity. A cold
+retained dump, including a \textbf{Work needed} dump whose dump window has
+expired, does not pin the PDB. The intentional tradeoff is that a
+still-retained cold dump may lose \emph{live} PDB serving before review finishes;
+the PDB bytes remain archived and can be returned to live serving without
+re-ingest: an operator can restore the PDB, or a live dump that records a
+matching identity can reuse it automatically, in place, under the same
+identifier. The feature is
+independent per kind, defaults to \textsf{off}, and offers a
+\textsf{preview} mode that computes the same candidates and blockers without
+claiming objects. There is no version-1 byte or count cap. Archival does not
+free vault space. Restore and automatic reuse run in every mode; they are
+not LRU claims. The note gives a
+system block diagram and a control-flow graph of one scheduler pass and the
+archive protocol, then a formalization in the style of Harper's
+\emph{Practical Foundations of Programming Languages}: after defining every
+piece of notation used, we present generic inductive definitions of the
+statics and a small-step dynamics, and we state preservation, protection,
+preview-purity, and cold-unpin theorems.
+\end{abstract}
+
+
+\section{Introduction}
+\label{sec:intro}
+
+DumpLedger is a self-hosted intake ledger, implemented in TypeScript on Node
+with Fastify, a SQLite ledger, and a content-addressed vault, that stores
+crash minidumps together with PDB and other symbol artifacts. Retention, at
+the review base of the accompanying proposal, already allows an operator to
+assign a future deadline \texttt{purge\_at} on an \avail{} or \rej{} dump, and
+already runs a bounded periodic scheduler (default interval $60$~seconds,
+default at most $32$ objects per pass) that finishes interrupted dump
+purges first. Dump deletion itself is already two-phase:
+\textsf{BeginPurge} commits a \deling{} phase and disables new downloads;
+\textsf{FinishPurge} removes vault bytes, then commits a \delted{} tombstone
+and deletes the dump's analysis rows, with canonical rich details cascading
+with their compact rows. Startup reconciliation finishes interrupted dump
+deletion. Symbols, by contrast, have been exempt from dump retention: an
+authorized operator may delete a referenced artifact, and the current engine
+unlinks vault bytes before the SQLite transaction removes the row---a crash
+window that the proposal tightens.
+
+This paper specifies a \emph{proposed} addition: time-window LRU retention
+for both dumps and PDBs~\cite{proposal2026}. The proposal is written for
+review; it is not a shipped feature, and nothing in this note should be read
+as a claim of implementation or of deployment on a live Windows host.
+Qualification is specified to use local fixtures and failure injection.
+
+The policy is a sliding inactivity window, not a fixed age from ingest. Last
+use is a successful server-side open of the relevant bytes, together with a
+short, closed list of write-back events; catalog browsing and failed opens
+do not refresh recency. The proposed retention outcome is archive, not
+destroy: where the review-base scheduler would purge or delete, this
+proposal archives. Automatic archive of an \avail{} dump additionally
+requires an operator \Rel{} disposition, so a dump awaiting review cannot
+leave live serving automatically. Analysis reports are not destroyed; they
+remain associated with the archived dump. Archived objects can be restored
+to live serving in place, without re-ingest, by an operator, and an archived
+PDB can also be reused automatically when a live dump records a matching
+identity. Automatic PDB archive is further constrained by
+the \emph{pin rule}: a PDB stays in live serving only while a retained live dump that is still
+inside its own inactivity window references it. A cold retained dump does
+not pin the PDB.
+
+\paragraph{Contributions.}
+The note makes three contributions.
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.25em]
+\item A precise prose account of the proposed policy, including recency,
+eligibility, modes, deadline precedence, the pin rule, in-place restore and
+automatic PDB reuse, and the live-serving
+and symbol-availability tradeoffs (\S\ref{sec:policy}).
+\item A system block diagram relating the operator UI, HTTP listeners,
+ingest and analysis write-back, the SQLite ledger, the vault, and the
+single-writer scheduler (\S\ref{sec:arch}), together with a control-flow
+graph of one scheduler pass and the archive protocol (\S\ref{sec:cfg}).
+\item A PFPL-style formalization~\cite{harper2016}. Section~\ref{sec:pfpl}
+defines every piece of notation later used. Sections~\ref{sec:syntax}--\ref{sec:dynamics}
+give generic inductive definitions of the statics and a labeled small-step
+dynamics, including operator restore and automatic PDB reuse.
+Section~\ref{sec:safety} states preservation of well-formedness,
+protection of objects that the policy forbids automatic archive from
+claiming, purity of \prevm{} with respect to automatic archive claims,
+the restore-from-archived and deadline-preservation properties, and the
+cold-unpin consequence of the pin rule.
+\end{enumerate}
+
+\section{Proposed retention policy}
+\label{sec:policy}
+
+The feature applies automatic windows only when the operator enables them.
+Recommended defaults are a $30$-day inactivity window for dumps and a
+$90$-day window for PDBs. Modes are independent per kind, drawn from
+$\{\offm,\prevm,\enfm\}$, and default to $\offm$. Preview computes the same
+candidates and blockers as enforce, but is never an archive queue: it does
+not claim objects. Turning a kind off stops new automatic \emph{archive} claims; recovery
+of already committed intents, processing of explicit deadlines, operator
+restore, and automatic PDB reuse continue
+in every mode. Preview is never an archive queue; automatic reuse is not
+an LRU claim.
+
+A day is $86{,}400$ seconds. Each scheduling pass uses one frozen UTC server
+timestamp $t$. An object with last-use time $u$ and window length $w$ (in
+days) is \emph{cold} at the first instant $u+w\cdot 86{,}400\le t$, and
+\emph{warm} otherwise. Expiry makes the object a candidate, subject to the
+protections below. The job may run late; a protection may keep an object
+indefinitely. Within each kind, candidates are ordered by
+$(u~\text{ascending},~\text{immutable id ascending})$. LRU decides which
+expired object is archived first when many expire together. The first
+version has no byte cap and no count cap. Disk pressure raises an alert and
+cannot shorten a window. Because archival retains vault bytes, disk pressure
+is not relieved by this feature.
+
+\subsection{Recency}
+\label{sec:recency}
+
+Each object stores a UTC last-use timestamp $u$ and a last-use reason in
+SQLite. Updates use $\max(u,t_e)$ for the event time $t_e$, so a late event
+or a backward clock step cannot shorten recency. Lifecycle, reference, and
+report uses are recorded in the transaction that caused them. On the read
+path, the server takes a reader reservation, opens and validates the vault
+object, and persists the touch \emph{before} handing bytes to the HTTP
+response. A failed touch closes the reader and fails the request. Both
+symbol listeners must use this same path. Individual SymSrv hits are kept
+out of the operator audit feed.
+
+\begin{table}[t]
+\centering
+\caption{Start of recency and the activity that advances it.
+``Used'' on a read path means a successful server-side open.}
+\label{tab:recency}
+\begin{tabular}{@{}p{0.14\textwidth}p{0.36\textwidth}p{0.42\textwidth}@{}}
+\toprule
+Object & Start of recency & Activity that advances it \\
+\midrule
+Dump & Local acceptance, or rejection with retained vault bytes
+  & An authorized content \texttt{GET} successfully opens and size-checks
+    the vault object. A fresh compact analysis, or the first attachment of
+    canonical detail, commits. Releasing a dump for automatic archive starts
+    a fresh review window. Restoring an archived dump also advances last-use. \\
+PDB & First successful local seal of this artifact
+  & A SymSrv \texttt{GET} resolves the exact PDB and opens its bytes for
+    serving on either listener. Accepting a dump that \emph{first} records
+    a matching reference also counts. Operator restore of an archived PDB,
+    and automatic reuse when a live dump records a matching identity against
+    an archived PDB, also advance last-use. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The following do \emph{not} refresh either clock: catalog browsing, report
+listings, \texttt{HEAD} probes, conditional \texttt{304} responses, misses,
+failed opens, identical analysis replays, duplicate ingest, and
+backup or export scans. A page refresh or a nightly re-upload must not keep
+a release build forever. The server cannot observe a debugger's local cache
+hit, and cannot prove that a debugger used a PDB to unwind a stack; the
+policy therefore keys recency on the successful open, not on unobserved
+client-side use.
+
+Existing and imported objects receive a full window from first local
+observation. That initial timestamp is labeled a seed. Backfill writes only
+unset values, so a restart or a concurrent touch cannot be overwritten.
+Uses are tracked in all three modes, so the first preview includes actual
+local activity.
+
+\subsection{Which dumps may be archived}
+\label{sec:dumps}
+
+An available dump carries one durable disposition, defaulting to
+\textbf{Work needed} at acceptance, import, and migration. Only an operator
+with the \texttt{retention.manage} permission can choose \textbf{Release for
+automatic archive}. The confirmation lists the compact reports and rich
+details that will remain associated with the archived dump---they are not
+destroyed---and asks the operator to confirm that all needed
+analyses and report work for \emph{live serving} are complete or waived,
+so the dump may leave the live catalog. A completed report from one
+analyzer cannot answer that question for other analyzers. A case may close
+and later resume, and write-back is optional; neither a case transition nor
+the mere presence of a report releases a dump. There is no legal-hold entity
+in the ledger. Disposition governs LRU eligibility only.
+
+Before queueing reanalysis or requesting a missing report, the disposition
+is set back to \textbf{Work needed}. That operation is exposed to operators
+and to a narrowly authorized analyzer for its target dump: an analyzer can
+protect work but cannot release it. Fresh report writes also return the
+disposition to \textbf{Work needed}. An idle or crashed analyzer therefore
+leaves evidence in live serving. Rejected dumps that still have vault bytes can
+age out from rejection, since they cannot receive analysis write-back.
+Byte-free transfer failures, already-archived records, and, at the review
+base, existing deletion tombstones are skipped. Receiving, sealed,
+and quarantined dumps remain the intake reconciler's responsibility, not
+LRU's.
+
+Automatic dump archive therefore requires enforcement, a null
+\texttt{purge\_at}, an eligible phase, expired recency, and, for an
+\avail{} dump, a released disposition. It executes the two-phase
+archive of \S\ref{sec:cfg}. The case, the archived dump record
+(identifier, vault bytes, and analysis reports), and the audit trail are
+kept. The object leaves the live catalog and live download paths.
+
+\subsection{PDB references and the pin rule}
+\label{sec:pin}
+
+The ledger maintains a reverse index of
+$(\textit{debug file},~\textit{canonical debug id},~\textit{dump id})$,
+keyed by the store's exact basename and uppercase GUID/age convention, and
+including system modules and every case. Keying the edge by identity allows
+a dump to arrive before a PDB, and a later matching ingest or restore
+still to match the same key. Edges are written at acceptance or import and
+are kept for audit through \arching{} and the archived record, and remain
+available to re-attach on restore. The index
+distinguishes an inspected dump with no resolvable PDB identities from an
+unindexed dump. For new inspections, an absent CodeView identity supplies
+no usable store key; a parse failure that could conceal an identity keeps
+the uncertainty visible.
+
+Automatic PDB claims are suppressed while intake or import is waiting for
+inspection, or while any retained analyzable dump has legacy, unreadable, or
+unverified linkage. A parse failure blocks automatic PDB archive until the
+failure is resolved or the dump is itself archived. The existing best-effort
+coverage display alone cannot certify an empty reference set.
+
+\paragraph{Pin rule.}
+Only a retained dump that is still inside its dump window is a \emph{warm
+reference}. References are counted across customers and cases, and through
+a dump's \arching{} phase only while that dump remains warm. A cold retained
+dump, a finished archive, and, at the review base, a deletion tombstone do
+not pin the PDB. The retention-index
+edges remain with the archived record for audit and restore; they do
+not pin while the dump is archived, because an archived dump is not retained.
+
+Consequently, a still-retained dump under \textbf{Work needed} can lose
+\emph{live} PDB serving once that dump is itself cold and no warm reference
+or remaining PDB window keeps the artifact in the live catalog. The PDB
+bytes remain in the vault as archived and can be returned to live serving
+without re-ingest: an operator can restore the PDB, or a live dump that
+records a matching identity can reuse it automatically, in place, under the
+same identifier. That tradeoff is intentional: unreleased
+dumps must not hold shared PDBs in live serving indefinitely.
+
+For example, a $120$-day-idle PDB shared by two dumps is unpinned as soon as
+both dumps are cold, even if those dumps are still retained. If one dump was
+used $10$~days ago, the PDB stays live. When that last warm reference goes cold
+or is archived, the PDB can enter the next pass immediately if it is itself
+cold. Going cold does not fabricate a new PDB use. A SymSrv hit on the
+previous day would instead give that PDB another $89$ days from its own
+window, with or without a warm dump reference.
+
+Automatic PDB archive therefore requires PDB enforcement, expired recency, a
+live artifact, verified linkage, and zero warm references. Cold retained
+dumps do not block it. EXE and DLL artifacts remain under explicit operator
+control and are outside automatic retention.
+
+\subsection{Explicit deadlines and explicit symbol archive}
+\label{sec:explicit}
+
+Any non-null \texttt{purge\_at} \emph{owns} the schedule for that dump. LRU
+cannot archive the dump earlier, and cannot postpone the deadline through use,
+through \textbf{Work needed}, or through \textbf{Release}. Once the deadline is due, the
+scheduler begins archive, in every mode, including \offm{} and \prevm{}.
+The due outcome is archive, not delete. An operator who needs longer must move the deadline
+before it fires. Changing a window recalculates LRU eligibility from stored
+use times; a reduction should be previewed before it is enforced. Window
+lengths are whole numbers of days in $\{1,\ldots,3650\}$; unknown modes and
+invalid numbers are rejected at startup.
+
+The existing explicit symbol \texttt{DELETE} route is preserved, including
+session and CSRF checks and the \texttt{symbols.purge} permission. Its
+proposed effect is archive, not delete. The confirmation shows the
+number of known retained references and flags incomplete linkage. An
+operator can still confirm archival of a referenced PDB, including one
+with warm references. Module facts are
+preserved, and the actor and impact are recorded.
+
+\subsection{Restore and reuse}
+\label{sec:restore}
+
+Archived dumps and PDBs return to live serving by reusing the retained
+vault bytes and, for dumps, the retained analysis reports. Restore is in
+place, under the same identifier: the ledger must not mint a fresh ID or
+leave a dead archived twin. No re-ingest is required. Restore applies only
+to a finished $\archd$ record whose bytes are still $\pres$. It is not a
+way to abort a due $\texttt{purge\_at}$ early, except by the existing
+cancel-during-$\arching$ rule, and it is distinct from that cancel path.
+
+An operator with $\texttt{retention.manage}$ may restore an archived dump.
+The dump returns to $\avail$ and \textbf{Work needed}, with reports still
+attached and historical module facts republished to the retention index.
+Recency is advanced by $\max(u,t_e)$, so restore starts a fresh inactivity
+window. Restore is allowed in every mode; it is not an automatic LRU claim.
+A non-null $\texttt{purge\_at}$ is left unchanged: a still-future deadline
+continues to own the schedule, and a deadline that is already due or in the
+past remains due, so the restored dump may enter \textsc{Begin-Deadline}
+again unless the operator first clears or replaces $\pi$. Recency advance
+does not postpone that deadline.
+
+An operator with a new $\texttt{symbols.restore}$ permission may restore an
+archived PDB to live SymSrv serving, again in place, advancing recency.
+The shipped API today exposes only $\texttt{DELETE}$ and
+$\texttt{symbols.purge}$ for explicit symbol removal; those remain the
+archive path.
+
+If a live dump \emph{newly records} a matching identity against an archived
+PDB---a first reference, or a later dump with the same key---the ledger
+restores that PDB automatically, in place, under the same artifact ID, and
+advances last-use. This is reuse of existing bytes, not an LRU claim, and
+it runs in every mode, including $\offm$ and $\prevm$. After restore, the
+usual warm-reference pin rule applies. A standing old edge from a dump that
+remained live and cold does not by itself pull the PDB back, or the pin
+rule would be undermined; the operator can still restore that PDB
+explicitly. Restoring a dump republishes its retained module facts and, in
+the same step, reuses any matching archived PDB.
+
+At most one live or $\arching$ PDB may occupy a given identity. Restore or
+automatic reuse of an archived PDB is blocked while a different live or
+$\arching$ artifact already occupies that key. Ingest that matches an
+archived identity should restore that artifact in place rather than minting
+a new ID.
+
+\subsection{Configuration, feedback, and qualification}
+\label{sec:config}
+
+\begin{table}[t]
+\centering
+\caption{Proposed startup settings. Modes are independent per kind.}
+\label{tab:config}
+\small\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}p{0.49\textwidth}lp{0.35\textwidth}@{}}
+\toprule
+Setting & Default & Meaning \\
+\midrule
+\texttt{DUMP\_LEDGER\_DUMP\_LRU\_MODE},
+\texttt{DUMP\_LEDGER\_PDB\_LRU\_MODE}
+  & \texttt{off} each
+  & Independent \texttt{off}, \texttt{preview}, and \texttt{enforce}. \\
+\texttt{DUMP\_LEDGER\_DUMP\_LRU\_DAYS}
+  & $30$
+  & Inactivity window for dump bytes, across coverage classes. \\
+\texttt{DUMP\_LEDGER\_PDB\_LRU\_DAYS}
+  & $90$
+  & Longer reuse window for shared release artifacts. \\
+existing interval and batch size
+  & $60000$~ms, $32$
+  & One interval and one per-pass object budget across deadlines, retries,
+    and both LRU kinds. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Operations shows effective settings, last-pass time, candidate counts and
+bytes by kind, the oldest candidate, and counts blocked by each protection,
+including PDBs pinned only by warm references and PDBs whose remaining
+references are all cold. It also lists archived objects and offers restore,
+showing any identity occupant that would block a PDB restore and any
+still-due or past $\texttt{purge\_at}$ that a restored dump would keep.
+Detail pages show last-use reason and time,
+earliest LRU eligibility, any explicit deadline, and why the object is
+protected. Audit records disposition changes, archive intent, cancellation,
+completion, operator restore, and automatic PDB reuse, with target identifier,
+actor, and trigger (deadline, operator, LRU, or reuse). Automatic reuse is
+not written to the per-hit feed. Report content, file paths, credentials, and per-reader
+identifiers stay out of retention telemetry.
+
+Qualification uses local fixtures and failure injection---expiry-boundary
+and batch-of-one LRU ties, both listeners, a shared PDB across cases, a
+PDB arriving after its dump, incomplete linkage, a PDB referenced only by
+cold \textbf{Work needed} dumps, a remaining warm reference, report
+attachment and replay, a deadline inside and outside the window, explicit
+archive of a referenced PDB, operator restore of an archived dump and PDB,
+automatic PDB reuse when a new live dump records a matching identity,
+restore of a dump whose deadline is still future and of one already due,
+a restore blocked by a live identity occupant, the distinction between
+mid-$\arching$ cancel and restore from $\archd$, and crashes after intent and
+before the completion commit. A kind is enabled only after preview explains
+the candidate set and recovery checks pass. Because vault bytes and
+analysis reports are retained in the archived state, this feature does not
+destroy content; restore and automatic reuse return those bytes and reports
+to live serving in place. No live win10
+deployment is required.
+
+\section{System structure}
+\label{sec:arch}
+
+Figure~\ref{fig:arch} places the proposed feature in the running system.
+The operator surface, the HTTP dump-download and SymSrv listeners, ingest
+and acceptance, and analysis write-back are all clients of a single SQLite
+ledger. Recency, disposition, \texttt{purge\_at}, phase, the warm-reference
+index, linkage status, and symbol intent all live in that ledger. Vault
+opens for successful dumps and PDB reads, and archive-state commits, are
+the only paths that move object bytes. The retention scheduler is the
+existing single-writer periodic job, extended with independent modes, a
+preview/enforce distinction, deadline and LRU selection, and the two-phase
+dump archive protocol alongside a new durable symbol \arching{} state.
+
+\begin{figure}[t]
+\centering
+\begin{adjustbox}{max width=\textwidth,max height=0.62\textheight,center}\input{fig-architecture}\end{adjustbox}
+\caption{Block diagram of the proposed time-window LRU retention feature in
+DumpLedger. Operator commands and displayed status are dashed; byte
+movement and ledger writes are solid. The scheduler reads selection
+predicates from the ledger, commits archive intent in the same write
+transaction as the claim-time recheck, and marks vault objects archived
+without unlinking them. Bytes remain in the vault and can be restored to
+live serving in place. Modes and windows are
+startup configuration. Disk-pressure alerts are not a control input to
+window length.}
+\label{fig:arch}
+\end{figure}
+
+The important control relationships are these. Listeners may advance
+recency only after a successful open and size check, and only then serve
+bytes. Ingest writes seed recency, reference edges, and linkage. Analysis
+write-back advances dump recency and forces \textbf{Work needed}. The
+operator alone can \Rel{} a dump, assign or move \texttt{purge\_at}, or
+explicitly archive a referenced symbol. The scheduler never shortens a stored
+$u$, never treats preview as a queue of impending archives, and never uses
+disk pressure to override a window.
+
+\section{Control flow of a scheduling pass}
+\label{sec:cfg}
+
+Figure~\ref{fig:cfg} is a control-flow graph of one pass of the single-writer
+scheduler and of the archive protocol it invokes. Identifiers in boldface
+(\textbf{nStart}, \textbf{nRecheck}, \ldots) name graph nodes and are used
+below to walk the path.
+
+\begin{figure}[p]
+\centering
+\begin{adjustbox}{max width=\textwidth,max height=0.76\textheight,center}\input{fig-cfg}\end{adjustbox}
+\caption{Control-flow graph of one scheduler pass (a) and of the archive
+protocol (b). The pass freezes $t$ at \textbf{nStart}, retries ready
+pending archives (\textbf{nRetry}), and services due explicit deadlines
+in every mode by beginning archive (\textbf{nDead}). While $B>0$ (\textbf{nBud}), it
+alternates kinds (\textbf{nAlt}) and selects the least recently used
+expired candidate (\textbf{nSel}). \textbf{nRecheck} repeats mode,
+recency, disposition, phase, deadline, and warm-reference tests in the
+same write transaction as any archive intent. \textbf{nNoClaim} covers a
+failed recheck and \textsf{off}/\textsf{preview}: preview is never an
+archive queue. Only \textsf{enforce} enters \textbf{nEnf}. Dumps follow
+\textsf{BeginArchive} then \textsf{FinishArchive}
+(\textbf{nBegin}--\textbf{nReceipt}). PDBs record a durable
+\textsf{archiving} state (\textbf{nIntent}), pass the reader gate
+(\textbf{nGate}), and recheck immediately before finish
+(\textbf{nFinal}), then either cancel and restore live serving
+(\textbf{nCancel}) or commit the archived state with vault bytes retained
+(\textbf{nFinishP}, \textbf{nReceipt\textit{p}}).}
+\label{fig:cfg}
+\end{figure}
+
+The pass is deliberately ordered. Interrupted work is more urgent than new
+automatic claims, so \textbf{nRetry} runs first. Explicit
+\texttt{purge\_at} deadlines own their dumps' schedules, so they are
+serviced at \textbf{nDead} before any LRU selection, and they run even when
+LRU is off or in preview. Only the remaining batch budget is spent on
+alternating cold dumps and PDBs. Selection is pushed into indexed SQLite
+predicates rather than materializing every due identifier in memory. Failed
+archive commits receive a retry time and backoff, so one stuck intent cannot consume
+every subsequent pass. The claim-time recheck at \textbf{nRecheck} is the
+operational counterpart of the eligibility judgments in
+\S\ref{sec:statics}: a candidate that has since been protected, referenced,
+or moved out of \enfm{} must not be claimed. Because the recheck and the
+intent write share one transaction, a committed automatic intent was
+eligible at the moment of the commit.
+
+For symbols, the proposal adds a durable \arching{} state, recorded with the
+trigger and artifact identifier \emph{before} finish, so live serving is
+disabled before the archived mark is committed. The identity is
+reserved until completion, so ingest cannot deduplicate against an archiving
+artifact. After completion, an ingest that matches an archived identity
+restores that artifact in place and does not mint a new identifier. A live
+or \arching{} occupant of the same identity blocks restore of an older
+archived row. A completion receipt remains keyed by the identifier.
+Readers and archive share a
+single-process gate: an automatic claim skips an active reader, whereas a
+committed explicit intent rejects new live opens and lets existing streams
+drain. The final recheck at \textbf{nFinal} is required because an
+automatic PDB intent may have been delayed after the original claim; if
+protection has arrived and bytes still exist, the only legal step is
+\textbf{nCancel}, which restores \emph{live} serving. A dump that arrives after archival may
+legitimately miss live serving until the PDB is restored or automatically
+reused; the PDB bytes remain in the vault as archived and can be reused in
+place. Operator restore and automatic reuse are not steps of this
+scheduling pass; they are environment and operator actions
+(\S\ref{sec:restore}). Startup reconciliation, run before listeners
+or the scheduler are enabled, resumes interrupted archives, alarms and
+suppresses serving on a live row with missing bytes, and never awards an
+LRU archive receipt to an unexplained absence or an orphan.
+
+\section{PFPL preliminaries}
+\label{sec:pfpl}
+
+The formalization follows Robert Harper's \emph{Practical Foundations of
+Programming Languages} (PFPL)~\cite{harper2016}. This section defines every
+piece of PFPL notation used later, together with the typographic conventions
+of this note, so that the statics and dynamics can be read without the book
+in hand. A few notations that PFPL does not standardly provide---clocks,
+finite maps as ledger stores, optional deadlines---are introduced in
+\S\ref{sec:extensions} as explicit extensions.
+
+\subsection{Judgments, rules, derivations, and inductive definitions}
+\label{sec:judgments}
+\label{sec:rules}
+\label{sec:inductive}
+
+A \emph{judgment} is an assertion that may or may not be evident (supported
+by a derivation). We write a typical judgment as $J$. A \emph{judgment form}
+is a schema for judgments, with placeholders for the objects the form talks
+about. Metavariables (in italic: $\sigma$, $d$, $t$, $C$) range over those
+objects. The name of a defined judgment form is set in sans-serif: for
+example $\sigma~\wf$ and $t;\sigma \vdash \WarmRef(p,d)$. When a judgment
+form is a relation among several objects we mix infix and prefix notation
+in the usual way, always stating the form before first use.
+
+Evidence for judgments is presented by \emph{inference rules}. A rule has
+zero or more \emph{premises}, written above a horizontal line, and a
+\emph{conclusion}, written below it. A rule with no premises is an
+\emph{axiom}. We write a rule name to the right of the line:
+\begin{equation*}
+\inferrule*[right=\textsc{Name}]
+{J_1 \\\\ \cdots \\\\ J_n}
+{J}
+\end{equation*}
+The intended reading is: if the premises $J_1,\ldots,J_n$ are all evident,
+then so is the conclusion $J$. Side conditions in ordinary mathematics
+(membership in a previously defined set, an arithmetic comparison) may
+appear among the premises; they are not a second, informal channel of
+evidence.
+
+A \emph{derivation} of a judgment $J$ is a finite tree of rule applications
+whose root is labeled $J$ and whose leaves are axioms (or, in the
+hypothetical case of \S\ref{sec:hypothetical}, discharged hypotheses). A
+judgment is \emph{derivable} when such a tree exists. An \emph{inductive
+definition} of a family of judgment forms is a collection of inference
+rules mentioning those forms. Following PFPL, the meaning of the definition
+is the \emph{least} set of judgments that is closed under the rules:
+equivalently, the set of judgments that have finite derivations.
+``Least'' is essential: it excludes unfounded claims that do not arise from
+any finite tree, and it licenses the induction principles of
+\S\ref{sec:structural}.
+
+\subsection{Generic, hypothetical, and general judgments}
+\label{sec:generic}
+\label{sec:hypothetical}
+\label{sec:general}
+
+Many rules are not a single rule but a \emph{rule scheme}: a pattern
+uniformly indexed by parameters (identifiers, times, modes, states). Each
+choice of those parameters yields a concrete rule. A \emph{generic inductive
+definition} is an inductive definition presented by such schemes, defining a
+\emph{family} of judgments uniformly in the parameters. \emph{Generic} here
+has the PFPL meaning: the evidence is parametric in the parameters. The
+rule does not inspect a particular identifier or time except through the
+predicates stated in its premises. Object identities, clock values, window
+lengths, and modes appear as parameters of rule schemes in
+\S\ref{sec:statics}--\ref{sec:dynamics}, rather than as separately copied
+rules for each object. A generic judgment is often abbreviated by simply
+writing the scheme and stating the parameter ranges once.
+
+A \emph{hypothetical judgment} has the form $\Gamma \vdash J$, where the
+\emph{context} $\Gamma$ is a finite sequence of judgments, called the
+\emph{hypotheses} or assumptions, and $J$ is the \emph{consequent}. The
+intended meaning is that $J$ has a derivation from the hypotheses: each
+hypothesis may be used as if it were an axiom, and the rules of the
+inductive definition may be applied as usual. An empty context may be
+omitted, or written $\vdash J$. We employ hypothetical judgments in two
+ways. First, they are the PFPL substrate for reasoning under assumptions in
+proofs. Second, we use the turnstile in object-level judgment forms such as
+$t;\sigma \vdash \CandD(d)$, where the prefix to the left of $\vdash$ is a
+\emph{parameter context} (a time and a state), not a bag of undischarged
+logical hypotheses. The two uses are visually alike and will be
+distinguished in words when both appear.
+
+A \emph{general judgment} is a judgment asserted uniformly for every
+instance of one or more parameters. We write $\forall x.\, J[x]$ to mean
+that $J[x]$ is evident for every admissible $x$, with evidence that does
+not depend on a particular choice of $x$ beyond the scheme. General and
+hypothetical structure combine in the usual way: a statement such as
+``for all well-formed $\sigma$ and all $t$, if $\ldots$ then $\ldots$'' is a
+general hypothetical judgment. The safety theorems of \S\ref{sec:safety}
+are of this form.
+
+\subsection{Structural properties and auxiliary notation}
+\label{sec:structural}
+\label{sec:aux}
+
+We rely on the following properties, all standard in PFPL, and we invoke
+them by name. \emph{Reflexivity}: $\Gamma, J \vdash J$ (a hypothesis is
+available as a conclusion). \emph{Weakening}: if $\Gamma \vdash J$, then
+$\Gamma, J' \vdash J$. \emph{Exchange and contraction}: contexts may be
+reordered, and duplicate hypotheses may be dropped, without affecting
+derivability; we therefore sometimes treat a context as a finite set.
+\emph{Transitivity} (cut): if $\Gamma \vdash J$ and $\Gamma, J \vdash J'$,
+then $\Gamma \vdash J'$. \emph{Inversion}: if a judgment is derivable, then
+it is the conclusion of some rule in the definition, and the premises of
+that rule are derivable; we use inversion to recover eligibility facts from
+the existence of a claim transition. \emph{Rule induction}: to prove that
+every derivable judgment of an inductively defined form has a property
+$P$, it is enough to show that $P$ is closed under every rule (each axiom
+satisfies $P$, and if the premises of a rule satisfy $P$ then so does the
+conclusion). We use rule induction on derivations of $\sigma~\wf$ and on
+derivations of transitions $(\sigma,t)\lsteps{\alpha}(\sigma',t')$.
+
+Auxiliary mathematical notation is as follows, with typography as
+indicated.
+\begin{itemize}
+\item \emph{Finite sets} are written $X,R,\rho,K$ as appropriate, with
+membership $\in$, and with union, difference, and comprehension as usual.
+The empty set is $\emptyset$.
+\item A \emph{finite map} is a finite partial function
+$f \colon X \rightharpoonup Y$. Its domain is $\dom(f)$. Application is
+$f(x)$ when $x\in\dom(f)$. The \emph{update} $f[x\mapsto y]$ is the finite
+map that sends $x$ to $y$ and agrees with $f$ elsewhere. This is an
+extension of PFPL's usual term syntax: we treat a finite map as a
+first-class piece of ledger state, not as a programming-language function
+value.
+\item A \emph{sequence} is written $x_1,\ldots,x_n$, or $\Gamma$ for
+contexts. The empty sequence is omitted or written $\cdot$.
+\item For a set $X$, the \emph{optional} $X_{\bot}$ is
+$X \uplus \{\botv\}$, i.e.\ $X$ extended with a distinguished null
+$\botv$ (used for a missing \texttt{purge\_at}). This is an extension.
+\item \emph{Substitution} $J[a/x]$ is the capture-avoiding replacement of
+a parameter $x$ by $a$ in a judgment or term $J$, used to instantiate a
+scheme. Most instantiations are left implicit in the parameters of a rule.
+\item A tuple $(a,b,c)$ is projected by naming fields in the surrounding
+text. For a dump identifier $d$ in the domain of a store $\Delta$, we write
+$\phi(d)$, $\delta(d)$, $u(d)$, $\pi(d)$, $L(d)$, $V(d)$, and $A(d)$ for
+the corresponding fields of $\Delta(d)$, and likewise $\psi(p)$, $u(p)$,
+$\kappa(p)$, and $V(p)$ for a PDB identifier $p$.
+\item The \emph{state update} $\sigma[\Delta(d)\mapsto r]$ denotes the
+state that agrees with $\sigma$ except that $\Delta(d)=r$; similarly for
+the other components of $\sigma$.
+\end{itemize}
+
+\subsection{Statics, dynamics, safety, and extensions}
+\label{sec:stadyn}
+\label{sec:safetystmt}
+\label{sec:extensions}
+
+PFPL distinguishes the \emph{statics} of a language from its
+\emph{dynamics}. The statics is a judgment, typically a typing or
+well-formedness judgment, defining the meaningful phrases. The dynamics
+describes how phrases execute. In this note there is no expression language
+to be typed. The role of statics is played by well-formedness and
+eligibility judgments on ledger states and their objects
+(\S\ref{sec:statics}). The role of dynamics is played by a labeled
+small-step transition judgment on \emph{configurations} $(\sigma,t)$
+consisting of a ledger state and a server time (\S\ref{sec:dynamics}).
+
+We adopt the following transition notation, which is the PFPL small-step
+arrow specialized to states rather than to expressions:
+$(\sigma,t) \lsteps{\alpha} (\sigma',t')$ means that one atomic step with
+\emph{label} $\alpha$ takes configuration $(\sigma,t)$ to $(\sigma',t')$.
+Labels identify the kind of step (a recency touch, a disposition change, a
+scheduler claim, and so on) and carry any object identifiers involved. The
+\emph{multi-step} relation $(\sigma,t)\msteps(\sigma',t')$ is the
+reflexive--transitive closure of the unlabeled one-step relation
+$(\sigma,t)\steps(\sigma',t')$, i.e.\ of $\lsteps{\alpha}$ with the label
+existentially quantified. We write $(\sigma,t)\steps(\sigma',t')$ when the
+label is unimportant.
+
+A configuration is \emph{terminal} (the analogue of a PFPL value, for a
+scheduler pass) when the pass has reached \textbf{nEnd} and no mandatory
+recovery step remains at the current $t$. A configuration is
+\emph{stuck} if it is not terminal and no rule applies. The dynamics is
+designed so that a well-formed configuration is never stuck mid-protocol:
+either a recovery or retry rule applies, or the pass may end. We do not
+treat an ineligible object as a dynamic error; the scheduler simply does
+not claim it. The analogue of a type error is a transition that would drop
+a protected object, and the safety theorems show that no such transition
+exists.
+
+For a term language, PFPL safety is the conjunction of
+\emph{preservation} (one step on a typable term yields a typable term of
+the same type) and \emph{progress} (a typable term is a value or can take a
+step). Together they imply that a typable term cannot go wrong. We adopt
+the same two-part shape, adapted to a stateful system.
+\emph{Preservation} is maintenance of well-formedness: if $\sigma~\wf$ and
+$(\sigma,t)\lsteps{\alpha}(\sigma',t')$, then $\sigma'~\wf$ and $t'\ge t$.
+\emph{Progress}, in the large, is that a well-formed configuration can end
+the pass, take a licensed scheduler, I/O, operator, or recovery step, or
+wait for the next interval; it is never left in an undefined archive state.
+We rely on this mainly as a design obligation of the rule set, and we do
+not enumerate a progress case analysis for every administrative step. The
+property that plays the role of ``cannot go wrong'' is
+\emph{protection}: \enfm{} cannot automatically archive a dump that is
+\textbf{Work needed} with null \texttt{purge\_at}, cannot automatically
+archive a PDB that still has a warm reference, and cannot automatically
+archive a dump earlier than an explicit deadline. Complementary statements
+are that \prevm{} performs no mutating automatic archive claim, and that a cold-only
+reference set does not block automatic PDB archive once the PDB window has
+expired.
+
+PFPL does not standardly provide a wall clock or a mutable finite-map
+store. We extend the framework as follows, and we treat these extensions as
+part of the formal object language of the model, not as informal
+commentary.
+
+\begin{notation}[Time]
+\label{not:time}
+Let $\Time$ be a copy of the integers, standing for UTC instants in
+seconds, with the usual order $\le$ and addition. This identification is an
+extension. A \emph{day} has length $\daylen = 86{,}400 \in \Time$. We do not
+model leap seconds. A scheduling pass is parameterized by a single frozen
+$t\in\Time$.
+\end{notation}
+
+\begin{notation}[Identifiers]
+\label{not:ids}
+Let $\IDd$, $\IDp$, and $\Keys$ be pairwise disjoint, countably infinite
+sets of dump identifiers, PDB artifact identifiers, and PDB identity keys
+(basename together with canonical GUID and age). Identifiers are parameters
+of generic rule schemes; the model never cases on a particular constant
+identifier.
+\end{notation}
+
+These extensions are used from \S\ref{sec:syntax} onward and not before.
+
+\section{Syntax of configurations}
+\label{sec:syntax}
+
+We now describe the objects about which the statics will judge and on which
+the dynamics will act. This grammar is an extension of PFPL in the sense of
+\S\ref{sec:extensions}: it is a language of ledger states, not of
+$\lambda$-terms.
+
+\Needspace{16\baselineskip}
+\begin{definition}[Modes, phases, and auxiliary sorts]
+\label{def:sorts}
+The auxiliary sorts of the model are as follows.
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+$\mu \mathrel{::=} \offm \mid \prevm \mid \enfm$
+  & LRU mode \\
+$\phi \mathrel{::=} \recv \mid \sealed \mid \quar \mid \avail$
+  & \\
+\qquad $\mid\; \rej \mid \arching \mid \archd$
+  & dump phase \\
+$\psi \mathrel{::=} \liv \mid \arching \mid \archd$
+  & PDB phase \\
+$\delta \mathrel{::=} \Work \mid \Rel$
+  & disposition \\
+$L \mathrel{::=} \unidx \mid \readye \mid \readyi$
+  & \\
+\qquad $\mid\; \pfail \mid \unver$
+  & linkage status \\
+$V \mathrel{::=} \pres \mid \absn$
+  & vault presence \\
+\end{tabular}
+\end{center}
+\par
+A \emph{configuration of modes and windows} is a tuple
+$C=(\mu_{\mathrm{d}},\mu_{\mathrm{p}},w_{\mathrm{d}},w_{\mathrm{p}})$ with
+$\mu_{\mathrm{d}},\mu_{\mathrm{p}}$ modes and
+$w_{\mathrm{d}},w_{\mathrm{p}}\in\Nat$. A \emph{deadline} is an optional
+instant $\pi\in\Time_{\bot}$.
+\end{definition}
+
+The linkage statuses are the formal counterparts of the proposal's
+distinctions: $\unidx$ means inspection has not yet produced a certified
+index row; $\readye$ means inspection completed and found no resolvable
+CodeView identity; $\readyi$ means inspection recorded one or more identity
+keys; $\pfail$ means a parse failure that could conceal an identity;
+$\unver$ covers legacy, unreadable, or otherwise unverified linkage.
+
+\begin{definition}[Records and states]
+\label{def:state}
+A \emph{dump record} is a tuple
+$r_{\mathrm{d}}=(\phi,\delta,u,\pi,L,V,A)$ where $u\in\Time$ is the stored
+last-use time, $\pi$ is the optional \texttt{purge\_at}, and $A$ is a
+finite set of analysis-report identifiers attached to the dump. A
+\emph{PDB record} is a tuple $r_{\mathrm{p}}=(\psi,u,\kappa,V)$ where
+$\kappa\in\Keys$ is the artifact's identity key.
+
+A \emph{ledger state} is a tuple
+$\sigma=(C,\Delta,\Pi,R,\rho,\theta,K)$ where:
+\begin{itemize}[leftmargin=1.4em,itemsep=0.2em]
+\item $C$ is a mode/window configuration;
+\item $\Delta \colon \IDd \rightharpoonup$ dump records is a finite map;
+\item $\Pi \colon \IDp \rightharpoonup$ PDB records is a finite map;
+\item $R\subseteq \Keys\times\IDd$ is the retention-relevant reference
+index;
+\item $\rho$ is a finite set of active reader reservations, each tagged
+with a dump or PDB identifier;
+\item $\theta\in\{\mathrm{d},\mathrm{p}\}$ is the alternation turn carried
+across passes;
+\item $K$ is a finite set of completion receipts, each keyed by a retired
+identifier and recording that a completion has already been counted.
+\end{itemize}
+A \emph{runtime configuration} is a pair $(\sigma,t)$ with $t\in\Time$.
+\end{definition}
+
+Reports are modeled only insofar as they remain associated with a dump
+through \textsf{FinishArchive} and as their fresh attachment affects recency and
+disposition. Reader reservations are modeled only insofar as they gate
+automatic claims. Retry clocks and HTTP status codes are omitted from the
+state and described in prose with the control-flow graph; including them
+would not change the protection theorems.
+
+\section{Statics}
+\label{sec:statics}
+
+The statics is a generic inductive definition, in the sense of
+\S\ref{sec:generic}, of the following family of judgment forms, parameterized
+by configurations $C$, times $t$, states $\sigma$, and identifiers $d,p$.
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+$\vdash C~\wfcfg$
+  & $C$ is a well-formed configuration \\
+$\vdash r_{\mathrm{d}}~\wfdrec$
+  & well-formed dump record \\
+$\vdash r_{\mathrm{p}}~\wfprec$
+  & well-formed PDB record \\
+$\sigma~\wf$
+  & well-formed ledger state \\
+$t \vdash_C u~\coldj_{\mathrm{d}}$, \; $t \vdash_C u~\warmj_{\mathrm{d}}$
+  & dump-window coldness \\
+$t \vdash_C u~\coldj_{\mathrm{p}}$, \; $t \vdash_C u~\warmj_{\mathrm{p}}$
+  & PDB-window coldness \\
+$\sigma \vdash \Ret(d)$
+  & $d$ is retained \\
+$t;\sigma \vdash \WarmRef(p,d)$
+  & $d$ is a warm reference to $p$ \\
+$t;\sigma \vdash \HasWarm(p)$
+  & some warm reference to $p$ exists \\
+$\sigma \vdash \LinkR$
+  & linkage is ready for automatic PDB archive \\
+$t;\sigma \vdash \CandD(d)$, \; $t;\sigma \vdash \ClaimD(d)$
+  & LRU dump candidate / enforce-claimable \\
+$t;\sigma \vdash \CandP(p)$, \; $t;\sigma \vdash \ClaimP(p)$
+  & LRU PDB candidate / enforce-claimable \\
+$t;\sigma \vdash \DueD(d)$
+  & explicit deadline is due \\
+\end{tabular}
+\end{center}
+
+Each clause below is a rule scheme. The definition is the least set of
+judgments closed under all instances of these schemes.
+
+\subsection{Well-formed configurations and records}
+
+\begin{mathpar}
+\inferrule[Cfg]
+{\mu_{\mathrm{d}},\mu_{\mathrm{p}}\in\{\offm,\prevm,\enfm\} \\
+ 1\le w_{\mathrm{d}}\le 3650 \\
+ 1\le w_{\mathrm{p}}\le 3650}
+{\vdash (\mu_{\mathrm{d}},\mu_{\mathrm{p}},w_{\mathrm{d}},w_{\mathrm{p}})~\wfcfg}
+
+\inferrule[DumpRec]
+{\phi \in \{\recv,\sealed,\quar,\avail,\rej,\arching,\archd\} \\
+ \delta\in\{\Work,\Rel\} \\
+ u\in\Time \\
+ \pi\in\Time_{\bot} \\
+ L\in\{\unidx,\readye,\readyi,\pfail,\unver\} \\
+ V\in\{\pres,\absn\} \\
+ \text{$A$ is finite} \\
+ \phi=\archd \;\Rightarrow\; V=\pres}
+{\vdash (\phi,\delta,u,\pi,L,V,A)~\wfdrec}
+
+\inferrule[PdbRec]
+{\psi\in\{\liv,\arching,\archd\} \\
+ u\in\Time \\
+ \kappa\in\Keys \\
+ V\in\{\pres,\absn\} \\
+ \psi=\archd \;\Rightarrow\; V=\pres}
+{\vdash (\psi,u,\kappa,V)~\wfprec}
+\end{mathpar}
+
+\subsection{Coldness and warmth}
+
+Fix $C=(\mu_{\mathrm{d}},\mu_{\mathrm{p}},w_{\mathrm{d}},w_{\mathrm{p}})$.
+Coldness is a property of a stored timestamp relative to $C$ and $t$; it
+does not by itself confer eligibility.
+
+\begin{mathpar}
+\inferrule[Dump-Cold]
+{u + w_{\mathrm{d}}\cdot\daylen \le t}
+{t \vdash_C u~\coldj_{\mathrm{d}}}
+
+\inferrule[Dump-Warm]
+{u + w_{\mathrm{d}}\cdot\daylen > t}
+{t \vdash_C u~\warmj_{\mathrm{d}}}
+
+\inferrule[Pdb-Cold]
+{u + w_{\mathrm{p}}\cdot\daylen \le t}
+{t \vdash_C u~\coldj_{\mathrm{p}}}
+
+\inferrule[Pdb-Warm]
+{u + w_{\mathrm{p}}\cdot\daylen > t}
+{t \vdash_C u~\warmj_{\mathrm{p}}}
+\end{mathpar}
+
+\subsection{Retention, warm references, and linkage readiness}
+
+A dump is retained when it still stands as live or mid-archive evidence, not
+as a finished archive and not as a byte-free rejection.
+
+\begin{mathpar}
+\inferrule[Retained]
+{d\in\dom(\Delta) \\
+ \phi(d)\in\{\avail,\rej,\arching\} \\
+ \phi(d)=\rej \;\Rightarrow\; V(d)=\pres}
+{\sigma \vdash \Ret(d)}
+\end{mathpar}
+
+Intake phases $\recv$, $\sealed$, and $\quar$ are not LRU-retained; they
+remain the intake reconciler's responsibility. They do, however, block
+automatic PDB claims while inspection is still outstanding, via
+$\LinkR$ below.
+
+The pin rule is exactly the scheme \textsc{Warm-Ref}: a warm reference
+requires a retention-index edge, a retained dump, and dump-window warmth.
+A cold retained dump, including a \textbf{Work needed} dump past its dump
+window, does not derive $\WarmRef$.
+
+\begin{mathpar}
+\inferrule[Warm-Ref]
+{\Pi(p)=(\psi,u_{\mathrm{p}},\kappa,V_{\mathrm{p}}) \\
+ (\kappa,d)\in R \\
+ \sigma \vdash \Ret(d) \\
+ t \vdash_C u(d)~\warmj_{\mathrm{d}}}
+{t;\sigma \vdash \WarmRef(p,d)}
+
+\inferrule[Has-Warm]
+{t;\sigma \vdash \WarmRef(p,d)}
+{t;\sigma \vdash \HasWarm(p)}
+\end{mathpar}
+
+\begin{mathpar}
+\inferrule[Link-Ready]
+{\forall d\in\dom(\Delta).\;
+  \phi(d)\in\{\recv,\sealed,\quar\} \;\Rightarrow\; \bot
+  \\
+ \forall d.\;
+  \bigl(\sigma \vdash \Ret(d) \land \phi(d)=\avail
+        \land L(d)\in\{\unidx,\pfail,\unver\}\bigr)
+  \;\Rightarrow\; \bot
+}
+{\sigma \vdash \LinkR}
+\end{mathpar}
+
+The two premises of \textsc{Link-Ready} are universally quantified side
+conditions (general judgments in the sense of \S\ref{sec:general}): there is
+no intake dump still waiting for inspection, and no retained analyzable dump
+with unindexed, parse-failed, or unverified linkage. A $\readye$ dump does
+not by itself block others; it simply contributes no index key. A
+$\pfail$ dump does block, because a concealed identity cannot be ruled out.
+
+\subsection{Eligibility}
+
+Preview and enforce share candidate judgments. Only enforce is
+claimable. An explicit deadline is never an LRU candidate: any non-null
+$\pi$ removes the dump from $\CandD$, even if the deadline is already due
+or still in the future. Due deadlines are instead judged by $\DueD$ and
+serviced on the explicit path.
+
+\begin{mathpar}
+\inferrule[Dump-Cand]
+{d\in\dom(\Delta) \\
+ \pi(d)=\botv \\
+ V(d)=\pres \\
+ t \vdash_C u(d)~\coldj_{\mathrm{d}} \\
+ \bigl(\phi(d)=\rej\bigr)
+  \lor
+ \bigl(\phi(d)=\avail \land \delta(d)=\Rel\bigr)}
+{t;\sigma \vdash \CandD(d)}
+
+\inferrule[Dump-Claimable]
+{\mu_{\mathrm{d}}=\enfm \\
+ t;\sigma \vdash \CandD(d)}
+{t;\sigma \vdash \ClaimD(d)}
+
+\inferrule[Dump-Due]
+{d\in\dom(\Delta) \\
+ \pi(d)\neq\botv \\
+ \pi(d)\le t \\
+ V(d)=\pres \\
+ \phi(d)\in\{\avail,\rej\}}
+{t;\sigma \vdash \DueD(d)}
+\end{mathpar}
+
+In particular, an \avail{} dump with $\delta=\Work$ and $\pi=\botv$ cannot
+derive $\CandD$, whether or not it is cold. That is the formal statement of
+``LRU skips a dump awaiting analysis or report review.''
+
+\begin{mathpar}
+\inferrule[Pdb-Cand]
+{p\in\dom(\Pi) \\
+ \psi(p)=\liv \\
+ V(p)=\pres \\
+ t \vdash_C u(p)~\coldj_{\mathrm{p}} \\
+ \sigma \vdash \LinkR \\
+ t;\sigma \nvdash \HasWarm(p)}
+{t;\sigma \vdash \CandP(p)}
+
+\inferrule[Pdb-Claimable]
+{\mu_{\mathrm{p}}=\enfm \\
+ t;\sigma \vdash \CandP(p)}
+{t;\sigma \vdash \ClaimP(p)}
+\end{mathpar}
+
+The notation $t;\sigma \nvdash \HasWarm(p)$ means that
+$t;\sigma \vdash \HasWarm(p)$ is \emph{not} derivable. By inversion on
+\textsc{Has-Warm} and \textsc{Warm-Ref}, this is equivalent to: no retained
+dump that is still inside its own dump window references $\kappa(p)$ in
+$R$. Cold retained dumps are invisible to this check, which is the pin
+rule.
+
+\subsection{Well-formed states}
+
+\begin{mathpar}
+\inferrule[State-Wf]
+{\vdash C~\wfcfg \\
+ \forall d\in\dom(\Delta).\; \vdash \Delta(d)~\wfdrec \\
+ \forall p\in\dom(\Pi).\; \vdash \Pi(p)~\wfprec \\
+ \forall (\kappa,d)\in R.\; d\in\dom(\Delta) \\
+ \text{edges $(\kappa,d)\in R$ may remain when $\phi(d)=\archd$; they do not pin} \\
+ \text{at most one $p$ with $\psi(p)\neq\archd$ has a given $\kappa$} \\
+ \text{if $\psi(p)=\archd$ then $p\in K$ or a recovery obligation is recorded} \\
+ \text{readers in $\rho$ name identifiers in $\dom(\Delta)\cup\dom(\Pi)$}
+}
+{\sigma~\wf}
+\end{mathpar}
+
+The clause on $R$ formalizes that index edges may remain with an archived
+dump for audit and restore; they do not derive $\WarmRef$, because an
+archived dump is not retained. The uniqueness clause
+is the identity-deduplication invariant for live or \arching{} artifacts,
+and is why restore of an archived PDB is blocked while a different live or
+$\arching$ occupant holds that key. The receipt
+clause prevents an unexplained absence from being indistinguishable from a
+completed LRU archive; reconciliation may alarm and suppress serving, but it
+must not invent an LRU receipt (\S\ref{sec:dynamics}). Preview is not
+mentioned in $\sigma~\wf$: preview is not an archive queue, so there is no
+well-formedness flag that would store ``preview-selected'' objects as
+pending claims.
+
+\section{Dynamics}
+\label{sec:dynamics}
+
+The dynamics is a generic inductive definition of the judgment
+$(\sigma,t)\lsteps{\alpha}(\sigma',t')$, parameterized by states, times, and
+labels. Unless a rule says otherwise, $t'=t$ and components of $\sigma$ not
+mentioned are unchanged. Time may advance only by \textsc{Tick}, and never
+backwards. Recency, when updated, always uses $\max$ against the stored
+$u$.
+
+\subsection{Time and recency touches}
+
+\begin{mathpar}
+\inferrule[Tick]
+{t' \ge t}
+{(\sigma,t) \lsteps{\mathsf{tick}} (\sigma,t')}
+
+\inferrule[Touch-Dump]
+{d\in\dom(\Delta) \\
+ \phi(d)\in\{\avail,\rej\} \\
+ V(d)=\pres \\
+ d\notin\rho \text{ is not required: a reservation is taken in the step} \\
+ u'=\max\bigl(u(d),t_e\bigr)}
+{(\sigma,t)
+  \lsteps{\mathsf{touchD}(d,t_e)}
+  \bigl(\sigma[\Delta(d).u\mapsto u',\; \rho\mapsto\rho\cup\{d\}],\, t\bigr)}
+\end{mathpar}
+
+Rule \textsc{Touch-Dump} is the scheme for a successful authorized content
+open and size check. A failed open, a \texttt{HEAD}, a \texttt{304}, a
+catalog browse, or a backup scan has \emph{no} corresponding rule, so $u(d)$
+cannot change by those paths. After the response ends, a separate
+administrative step (omitted) releases the reservation.
+
+\begin{mathpar}
+\inferrule[Touch-Pdb]
+{p\in\dom(\Pi) \\
+ \psi(p)=\liv \\
+ V(p)=\pres \\
+ u'=\max\bigl(u(p),t_e\bigr)}
+{(\sigma,t)
+  \lsteps{\mathsf{touchP}(p,t_e)}
+  \bigl(\sigma[\Pi(p).u\mapsto u',\; \rho\mapsto\rho\cup\{p\}],\, t\bigr)}
+
+\inferrule[First-Ref]
+{d\in\dom(\Delta) \\
+ p\in\dom(\Pi) \\
+ \kappa(p)=\kappa \\
+ (\kappa,d)\notin R \\
+ u'=\max\bigl(u(p),t_e\bigr)}
+{(\sigma,t)
+  \lsteps{\mathsf{firstRef}(d,p,t_e)}
+  \bigl(\sigma[\Pi(p).u\mapsto u',\; R\mapsto R\cup\{(\kappa,d)\}],\, t\bigr)}
+\end{mathpar}
+
+\textsc{First-Ref} applies only when the accepting dump is the first to
+record that identity against this already-sealed artifact. A subsequent
+dump that records the same key extends $R$ (a quieter update rule, of the
+same shape but without a recency change) and does not by itself fabricate
+PDB use. If the dump arrives before any PDB with key $\kappa$ is sealed,
+only the edge is stored; the PDB's $u$ will start at its own later seal,
+not at the dump's acceptance time. The rule applies only while the dump is
+still live ($\phi\in\{\avail,\rej\}$) and the PDB is live or mid-archive
+with bytes still present. After \textsf{FinishArchive}, a late dump that
+newly records a matching identity against the archived PDB is the
+\textsc{Reuse-Pdb} rule below, which restores that PDB in place.
+
+\begin{mathpar}
+\inferrule[Analyze]
+{d\in\dom(\Delta) \\
+ \phi(d)=\avail \\
+ \text{the write is a fresh compact analysis or a first canonical detail} \\
+ u'=\max\bigl(u(d),t_e\bigr) \\
+ A'=A(d)\cup\{a\}}
+{(\sigma,t)
+  \lsteps{\mathsf{analyze}(d,a,t_e)}
+  \bigl(\sigma[\Delta(d)\mapsto \Delta(d)[u\mapsto u',\,\delta\mapsto\Work,\,A\mapsto A']],\, t\bigr)}
+\end{mathpar}
+
+An identical analysis replay is again not a rule, so it changes neither
+$u(d)$ nor $A(d)$. An analyzer, or an operator preparing reanalysis, may
+protect without releasing:
+
+\begin{mathpar}
+\inferrule[Set-Work]
+{d\in\dom(\Delta) \\
+ \phi(d)=\avail}
+{(\sigma,t)
+  \lsteps{\mathsf{setWork}(d)}
+  \bigl(\sigma[\Delta(d).\delta\mapsto\Work],\, t\bigr)}
+
+\inferrule[Set-Release]
+{d\in\dom(\Delta) \\
+ \phi(d)=\avail \\
+ u'=\max\bigl(u(d),t_e\bigr)}
+{(\sigma,t)
+  \lsteps{\mathsf{setRel}(d,t_e)}
+  \bigl(\sigma[\Delta(d)\mapsto \Delta(d)[\delta\mapsto\Rel,\, u\mapsto u']],\, t\bigr)}
+
+\inferrule[Set-Deadline]
+{d\in\dom(\Delta) \\
+ \phi(d)\in\{\avail,\rej\} \\
+ t_{\pi}\in\Time}
+{(\sigma,t)
+  \lsteps{\mathsf{setDeadline}(d,t_{\pi})}
+  \bigl(\sigma[\Delta(d).\pi\mapsto t_{\pi}],\, t\bigr)}
+\end{mathpar}
+
+\textsc{Set-Release} is an operator-only step and starts a fresh review
+window by advancing $u$. \textsc{Set-Work} does not by itself refresh
+recency. \textsc{Set-Deadline} may be used to move a deadline before it
+fires; the rule does not require $t_{\pi}>t$, but a deadline already in the
+past becomes immediately $\DueD$.
+
+\subsection{Scheduler steps: preview, enforce, and deadlines}
+
+A scheduling pass at frozen $t$ may apply the following rules, in the order
+shown by Figure~\ref{fig:cfg}. We do not internalize the pass program
+counter in $\sigma$; the theorems concern which mutating claims exist at
+all, not the bookkeeping of $B$ and $\theta$.
+
+Preview (and off) can be recorded as a stuttering observation. The essential
+point is that the conclusion does not change $\sigma$:
+
+\begin{mathpar}
+\inferrule[Preview-Dump]
+{\mu_{\mathrm{d}}\in\{\offm,\prevm\} \\
+ t;\sigma \vdash \CandD(d)}
+{(\sigma,t) \lsteps{\mathsf{previewD}(d)} (\sigma,t)}
+
+\inferrule[Preview-Pdb]
+{\mu_{\mathrm{p}}\in\{\offm,\prevm\} \\
+ t;\sigma \vdash \CandP(p)}
+{(\sigma,t) \lsteps{\mathsf{previewP}(p)} (\sigma,t)}
+\end{mathpar}
+
+Explicit deadlines are serviced in every mode, including $\offm$ and
+$\prevm$:
+
+\begin{mathpar}
+\inferrule[Begin-Deadline]
+{t;\sigma \vdash \DueD(d) \\
+ d\notin\rho}
+{(\sigma,t)
+  \lsteps{\mathsf{beginDead}(d)}
+  \bigl(\sigma[\Delta(d).\phi\mapsto\arching],\, t\bigr)}
+\end{mathpar}
+
+Automatic dump and PDB claims require the claimable judgments, hence
+$\enfm$, and they re-derive those judgments in the same step---the formal
+counterpart of \textbf{nRecheck} occurring in the same write transaction as
+the intent:
+
+\begin{mathpar}
+\inferrule[Begin-LRU-Dump]
+{t;\sigma \vdash \ClaimD(d) \\
+ d\notin\rho}
+{(\sigma,t)
+  \lsteps{\mathsf{beginLruD}(d)}
+  \bigl(\sigma[\Delta(d).\phi\mapsto\arching],\, t\bigr)}
+
+\inferrule[Finish-Dump]
+{\phi(d)=\arching \\
+ V(d)=\pres \\
+ A'=A(d) \\
+ K'=K\cup\{d\}}
+{(\sigma,t)
+  \lsteps{\mathsf{finishD}(d)}
+  \bigl(\sigma[\Delta(d)\mapsto\Delta(d)[\phi\mapsto\archd],\;
+         K\mapsto K'],\, t\bigr)}
+\end{mathpar}
+
+\textsc{Finish-Dump} commits a durable archived state. Vault bytes remain
+present; analysis reports remain associated with the dump ($A'=A(d)$).
+Retention-index edges are left in $R$ for audit and restore; they do not
+pin while $\phi(d)=\archd$.
+A crash before that durable commit is a missing transition at that moment;
+the dump remains $\arching$ and a later pass may retry. An unexplained
+missing file must not complete this rule, which is why $V(d)=\pres$ is a
+premise. The formal reason \Rel{} is required of available dumps is not
+destruction of reports---they are retained---but that a dump awaiting
+review must not leave live serving automatically.
+
+\begin{mathpar}
+\inferrule[Begin-LRU-Pdb]
+{t;\sigma \vdash \ClaimP(p) \\
+ p\notin\rho}
+{(\sigma,t)
+  \lsteps{\mathsf{beginLruP}(p)}
+  \bigl(\sigma[\Pi(p).\psi\mapsto\arching],\, t\bigr)}
+
+\inferrule[Finish-Pdb]
+{\psi(p)=\arching \\
+ V(p)=\pres \\
+ \sigma \vdash \LinkR \\
+ t;\sigma \nvdash \HasWarm(p) \\
+ K'=K\cup\{p\}}
+{(\sigma,t)
+  \lsteps{\mathsf{finishP}(p)}
+  \bigl(\sigma[\Pi(p)\mapsto\Pi(p)[\psi\mapsto\archd],\;
+         K\mapsto K'],\, t\bigr)}
+
+\inferrule[Cancel-Pdb]
+{\psi(p)=\arching \\
+ V(p)=\pres \\
+ t;\sigma \vdash \HasWarm(p)
+ \;\lor\;
+ \sigma \nvdash \LinkR}
+{(\sigma,t)
+  \lsteps{\mathsf{cancelP}(p)}
+  \bigl(\sigma[\Pi(p).\psi\mapsto\liv],\, t\bigr)}
+\end{mathpar}
+
+\textsc{Finish-Pdb} is the final-recheck-plus-commit of \textbf{nFinal} and
+\textbf{nFinishP}: the warm-reference and linkage premises are re-derived at
+the moment of the step, not merely recalled from the earlier claim, and
+vault bytes remain present. 
+\textsc{Cancel-Pdb} is \textbf{nCancel}: if protection arrived and bytes
+still exist, the intent is dropped and \emph{live} serving is restored (phase
+$\liv$). An automatic claim that finds $p\in\rho$ has no
+\textsc{Begin-LRU-Pdb} instance; that is the reader gate for automatic
+claims.
+
+Operator archive of a symbol remains possible even in the presence of warm
+references:
+
+\begin{mathpar}
+\inferrule[Explicit-Pdb]
+{p\in\dom(\Pi) \\
+ \psi(p)=\liv \\
+ V(p)=\pres}
+{(\sigma,t)
+  \lsteps{\mathsf{explicitP}(p)}
+  \bigl(\sigma[\Pi(p).\psi\mapsto\arching],\, t\bigr)}
+\end{mathpar}
+
+After \textsc{Explicit-Pdb}, existing readers drain; new live opens are rejected.
+Completion uses the same \textsc{Finish-Pdb} scheme except that the
+$\nvdash\HasWarm(p)$ and $\LinkR$ premises are not required of an
+already-committed explicit intent (in the implementation, the existing
+\texttt{DELETE} route archives after drain). We record this as a variant rule
+\textsc{Finish-Explicit-Pdb} with premises $\psi(p)=\arching$, $V(p)=\pres$,
+and an explicit-trigger flag, concluding the same archived state, retained
+bytes, and receipt
+update. The flag is an elided component of the PDB record; its only role is
+to distinguish the two finish premises. Cancellation does not apply to a
+committed explicit intent.
+
+\subsection{Restore and reuse}
+\label{sec:dyn-restore}
+
+Restore and reuse are environment and operator actions, not automatic LRU
+claims. They fire only from a finished $\archd$ record whose bytes are
+still $\pres$. Mid-$\arching$ cancel remains a separate rule and is the
+only path that restores live serving before finish.
+
+Write $\sigma \vdash \IdentFree(p)$ when no $p'\in\dom(\Pi)$ with
+$p'\neq p$ and $\kappa(p')=\kappa(p)$ has $\psi(p')\in\{\liv,\arching\}$.
+This is the identity-conflict side condition of the PDB restore and reuse
+rules.
+
+Let $S(d)$ be the set of PDBs $p$ such that $(\kappa(p),d)\in R$,
+$\psi(p)=\archd$, $V(p)=\pres$, and $\sigma \vdash \IdentFree(p)$. Write
+$\Pi'_{d,t_e}$ for the pointwise update that, for each $p\in S(d)$, sets
+$\psi(p)=\liv$ and $u(p)=\max(u(p),t_e)$, and leaves every other PDB
+unchanged.
+
+\begin{mathpar}
+\inferrule[Restore-Dump]
+{\phi(d)=\archd \\
+ V(d)=\pres \\
+ u'=\max\bigl(u(d),t_e\bigr)}
+{(\sigma,t)
+  \lsteps{\mathsf{restoreD}(d,t_e)}
+  \bigl(\sigma[\Delta(d)\mapsto\Delta(d)[\phi\mapsto\avail,\;
+         \delta\mapsto\Work,\; u\mapsto u'],\;
+         \Pi\mapsto\Pi'_{d,t_e}],\, t\bigr)}
+\end{mathpar}
+
+\textsc{Restore-Dump} returns the dump to \textbf{Work needed} with reports
+and $\texttt{purge\_at}$ unchanged. Recency is advanced, so restore starts
+a fresh inactivity window, but a still-future or already-due deadline is
+not rewritten and is not postponed by that recency update. In the same step
+the rule reuses every archived PDB already referenced by the dump's
+retained edges, subject to $\IdentFree$.
+
+\begin{mathpar}
+\inferrule[Restore-Pdb]
+{\psi(p)=\archd \\
+ V(p)=\pres \\
+ \sigma \vdash \IdentFree(p) \\
+ u'=\max\bigl(u(p),t_e\bigr)}
+{(\sigma,t)
+  \lsteps{\mathsf{restoreP}(p,t_e)}
+  \bigl(\sigma[\Pi(p).\psi\mapsto\liv,\; \Pi(p).u\mapsto u'],\, t\bigr)}
+
+\inferrule[Reuse-Pdb]
+{\phi(d)\in\{\avail,\rej\} \\
+ \psi(p)=\archd \\
+ V(p)=\pres \\
+ \sigma \vdash \IdentFree(p) \\
+ (\kappa(p),d)\notin R \\
+ u'=\max\bigl(u(p),t_e\bigr)}
+{(\sigma,t)
+  \lsteps{\mathsf{reuseP}(d,p,t_e)}
+  \bigl(\sigma[\Pi(p).\psi\mapsto\liv,\; \Pi(p).u\mapsto u',\;
+         R\mapsto R\cup\{(\kappa(p),d)\}],\, t\bigr)}
+\end{mathpar}
+
+\textsc{Restore-Pdb} is the operator path; it is allowed in every mode.
+\textsc{Reuse-Pdb} is the automatic path: a live dump \emph{newly records}
+a matching identity against an archived PDB. A standing old edge from a
+dump that remained live and cold does not by itself restore the PDB; the
+operator can still apply \textsc{Restore-Pdb}. After either rule, the usual
+warm-reference pin rule applies. Neither rule is an LRU claim, and both may
+fire when $\mu_{\mathrm{p}}\in\{\offm,\prevm\}$.
+
+\subsection{Startup reconciliation}
+
+\begin{mathpar}
+\inferrule[Reconcile]
+{\text{every $\arching$ dump or PDB is considered for resume or retry} \\
+ \text{live rows with missing bytes are alarmed and suppressed, not receipted} \\
+ \text{unexplained orphans are quarantined, not receipted} \\
+ \sigma'~\wf}
+{(\sigma,t) \lsteps{\mathsf{reconcile}} (\sigma',t)}
+\end{mathpar}
+
+\textsc{Reconcile} is deliberately coarse, matching the proposal's
+instruction to treat reconciliation at a high level. The third and fourth
+premises are the important ones: an unexplained absence or orphan must never
+earn an LRU archive receipt, so $K$ may grow only for objects whose
+archive was already intended. Listeners and the scheduler are enabled only
+after this step.
+
+\section{Safety}
+\label{sec:safety}
+
+We now state the principal theorems. Proofs are outlines by rule induction
+and inversion, in the sense of \S\ref{sec:structural}. Throughout,
+$C(\sigma)$ denotes the configuration component of $\sigma$.
+
+\begin{lemma}[Recency is monotone]
+\label{lem:recency}
+Suppose $\sigma~\wf$ and $(\sigma,t)\lsteps{\alpha}(\sigma',t')$. If
+$d\in\dom(\Delta)$ and $d\in\dom(\Delta')$, then $u'(d)\ge u(d)$. If
+$p\in\dom(\Pi)$ and $p\in\dom(\Pi')$, then $u'(p)\ge u(p)$. Consequently a
+backward movement of the server clock cannot shorten stored recency.
+\end{lemma}
+
+\begin{proof}[Proof outline]
+By rule induction on the transition. The only rules that update a stored
+$u$ are \textsc{Touch-Dump}, \textsc{Touch-Pdb}, \textsc{First-Ref},
+\textsc{Analyze}, and \textsc{Set-Release}, and each uses
+$u'=\max(u,t_e)$. All other rules leave $u$ unchanged, including
+\textsc{Tick}, even if $t'<t$ were somehow presented---but \textsc{Tick}
+itself requires $t'\ge t$.
+\end{proof}
+
+\begin{theorem}[Preservation of well-formedness]
+\label{thm:pres}
+If $\sigma~\wf$ and $(\sigma,t)\lsteps{\alpha}(\sigma',t')$, then
+$\sigma'~\wf$ and $t'\ge t$.
+\end{theorem}
+
+\begin{proof}[Proof outline]
+The inequality $t'\ge t$ is immediate: only \textsc{Tick} changes $t$, and
+it requires $t'\ge t$. Well-formedness is by rule induction on the
+transition, with inversion on $\sigma~\wf$. Record-level invariants are
+preserved because phase changes to $\archd$ are always accompanied by
+$V=\pres$, and analysis reports $A$ are left unchanged. \textsc{Finish-Dump}
+leaves $R$ unchanged, so any $(\kappa,d)$ edges remain and still satisfy
+\textsc{State-Wf}, because an archived dump is not retained.
+\textsc{Begin-LRU-Pdb} and \textsc{Explicit-Pdb} move a live unique
+$\kappa$ into $\arching$ without introducing a second occupant of that
+identity. \textsc{Finish-Pdb} (and its explicit variant) add $p$ to $K$.
+\textsc{Cancel-Pdb} restores $\liv$ only when bytes are still $\pres$, so
+it does not create a live row with missing bytes. \textsc{Reconcile} has
+$\sigma'~\wf$ as a premise. Preview rules do not change $\sigma$.
+\end{proof}
+
+\begin{theorem}[Archival retains vault bytes and analysis reports]
+\label{thm:retain}
+If $\sigma~\wf$ and $(\sigma,t)\lsteps{\alpha}(\sigma',t')$, then:
+\begin{enumerate}[leftmargin=1.4em,itemsep=0.3em]
+\item If $d\in\dom(\Delta)\cap\dom(\Delta')$ and $V(d)=\pres$, then
+$V'(d)=\pres$. The same holds for each PDB in $\dom(\Pi)\cap\dom(\Pi')$.
+No rule updates vault presence to $\absn$.
+\item If $d\in\dom(\Delta)\cap\dom(\Delta')$, then $A(d)\subseteq A'(d)$.
+In particular \textsc{Finish-Dump} leaves $A$ unchanged.
+\item If $\phi'(d)=\archd$, then $V'(d)=\pres$ and $A'(d)=A(d)$. If
+$\psi'(p)=\archd$, then $V'(p)=\pres$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof outline]
+By rule induction on the transition. The finish rules, which in the
+review-base deletion protocol cleared $V$ and $A$, now require $V=\pres$
+and leave $V$ and $A$ unchanged, writing only the archived phase together
+with the $K$ update. Restore and reuse leave $V$ and $A$ unchanged as well.
+No other rule writes $V$ or removes elements of $A$. Clause~(3) follows from the finish rules and from
+\textsc{DumpRec}/\textsc{PdbRec} in the preserved $\sigma'~\wf$.
+\end{proof}
+
+\begin{theorem}[Protection: no silent drop of protected objects]
+\label{thm:protect}
+Let $\sigma~\wf$ and $(\sigma,t)\lsteps{\alpha}(\sigma',t')$.
+\begin{enumerate}[leftmargin=1.4em,itemsep=0.3em]
+\item If $\alpha=\mathsf{beginLruD}(d)$, then $t;\sigma \vdash \ClaimD(d)$.
+In particular, it is not the case that $\phi(d)=\avail$, $\delta(d)=\Work$,
+and $\pi(d)=\botv$; and it is not the case that $\pi(d)\neq\botv$. Hence
+enforce cannot automatically claim a \textbf{Work needed} dump with null
+\texttt{purge\_at}, and cannot automatically claim a dump at all while an
+explicit deadline owns its schedule (so it cannot archive earlier than that
+deadline).
+\item If $\alpha=\mathsf{beginLruP}(p)$, then $t;\sigma \vdash \ClaimP(p)$.
+In particular, $t;\sigma \nvdash \HasWarm(p)$, $\psi(p)=\liv$,
+$t \vdash_C u(p)~\coldj_{\mathrm{p}}$, and $\sigma \vdash \LinkR$.
+\item If $\alpha=\mathsf{finishP}(p)$ along the automatic path, then again
+$t;\sigma \nvdash \HasWarm(p)$ and $\sigma \vdash \LinkR$, with
+$\psi(p)=\arching$. A PDB cannot be archived automatically while a warm
+reference remains, even if a now-stale earlier claim had succeeded.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof outline]
+Each claim is by inversion on the named transition rule. The only rule
+with label $\mathsf{beginLruD}(d)$ is \textsc{Begin-LRU-Dump}, whose premise
+is $\ClaimD(d)$. Inversion on \textsc{Dump-Claimable} and
+\textsc{Dump-Cand} yields $\mu_{\mathrm{d}}=\enfm$, $\pi(d)=\botv$, and
+either $\phi(d)=\rej$ or $(\phi(d)=\avail \land \delta(d)=\Rel)$. The
+conjunction $\phi(d)=\avail \land \delta(d)=\Work \land \pi(d)=\botv$ is
+therefore impossible, as is $\pi(d)\neq\botv$. A due explicit deadline may
+still be claimed, but only by \textsc{Begin-Deadline}, which is a different
+label and is the path that the policy assigns to \texttt{purge\_at}.
+
+The only rule with label $\mathsf{beginLruP}(p)$ is
+\textsc{Begin-LRU-Pdb}, whose premise is $\ClaimP(p)$. Inversion on
+\textsc{Pdb-Claimable} and \textsc{Pdb-Cand} yields the stated
+conjuncts, including $\nvdash\HasWarm(p)$. The automatic finish rule
+\textsc{Finish-Pdb} re-derives $\nvdash\HasWarm(p)$ and $\LinkR$ at the
+later instant, which is the content of clause~(3).
+\end{proof}
+
+\begin{theorem}[Preview performs no mutating automatic archive claim]
+\label{thm:preview}
+Suppose $\sigma~\wf$. If $\mu_{\mathrm{d}}\neq\enfm$, then there is no
+$d,\sigma',t'$ such that
+$(\sigma,t)\lsteps{\mathsf{beginLruD}(d)}(\sigma',t')$. If
+$\mu_{\mathrm{p}}\neq\enfm$, then there is no $p,\sigma',t'$ such that
+$(\sigma,t)\lsteps{\mathsf{beginLruP}(p)}(\sigma',t')$. Equivalently: the
+rules that write automatic archive intent have $\mu=\enfm$ among their
+(derived) premises, and the rules \textsc{Preview-Dump} and
+\textsc{Preview-Pdb} satisfy $\sigma'=\sigma$. Preview is not an archive
+queue. Recovery of committed intents and processing of explicit deadlines
+may still occur, in every mode, by \textsc{Finish-Dump},
+\textsc{Finish-Pdb}, \textsc{Cancel-Pdb}, \textsc{Begin-Deadline}, and
+\textsc{Reconcile}. Operator restore and automatic PDB reuse may also occur
+in every mode; they are not automatic archive claims.
+\end{theorem}
+
+\begin{proof}[Proof outline]
+Inversion on \textsc{Begin-LRU-Dump} requires $\ClaimD(d)$, hence
+$\mu_{\mathrm{d}}=\enfm$. Inversion on \textsc{Begin-LRU-Pdb} requires
+$\mu_{\mathrm{p}}=\enfm$. No other rule has those labels. The preview
+rules are axioms of a transition that does not update $\sigma$. The restore
+and reuse rules do not have the $\mathsf{beginLruD}$ or
+$\mathsf{beginLruP}$ labels.
+\end{proof}
+
+\begin{theorem}[Restore and reuse return only archived objects with retained bytes]
+\label{thm:restore}
+Let $\sigma~\wf$ and $(\sigma,t)\lsteps{\alpha}(\sigma',t')$.
+\begin{enumerate}[leftmargin=1.4em,itemsep=0.3em]
+\item If $\alpha=\mathsf{restoreD}(d,t_e)$, then $\phi(d)=\archd$ and
+$V(d)=\pres$ in $\sigma$. In $\sigma'$, the dump is $\avail$ and
+\textbf{Work needed}, $V$ and $A$ are unchanged, and $\pi(d)$ is unchanged.
+\item If $\alpha=\mathsf{restoreP}(p,t_e)$ or
+$\alpha=\mathsf{reuseP}(d,p,t_e)$, then $\psi(p)=\archd$, $V(p)=\pres$,
+and $\sigma \vdash \IdentFree(p)$. In $\sigma'$, the PDB is $\liv$ and
+$V(p)$ is unchanged.
+\item If $\psi'(p)=\liv$ and $\psi(p)=\archd$, then $\alpha$ is one of
+$\mathsf{restoreP}$, $\mathsf{reuseP}$, or $\mathsf{restoreD}$ (bundled
+reuse). If $\psi'(p)=\liv$ and $\psi(p)=\arching$, then
+$\alpha=\mathsf{cancelP}(p)$. No rule takes a live object directly to
+$\liv$ from $\archd$ under a new identifier, and no rule mints a fresh
+artifact ID on restore.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof outline]
+Clauses~(1) and~(2) are by inversion on
+\textsc{Restore-Dump}, \textsc{Restore-Pdb}, and \textsc{Reuse-Pdb}.
+Clause~(3) is by inspection of every rule that writes $\psi$: the finish
+rules write $\archd$; \textsc{Cancel-Pdb} writes $\liv$ only from
+$\arching$; the restore and reuse rules write $\liv$ only from $\archd$.
+The identifier $p$ is a parameter of those rules, not a freshly allocated
+name.
+\end{proof}
+
+\begin{theorem}[Restore does not drop or postpone an explicit deadline]
+\label{thm:deadline-restore}
+Let $\sigma~\wf$ and
+$(\sigma,t)\lsteps{\mathsf{restoreD}(d,t_e)}(\sigma',t')$. Then
+$\pi'(d)=\pi(d)$. In particular, if $\pi(d)=\pi\neq\botv$, the deadline is
+not rewritten, even when $u'(d)=\max(u(d),t_e)$ is strictly larger than
+$u(d)$, and even when $\pi\le t$.
+\end{theorem}
+
+\begin{proof}[Proof outline]
+\textsc{Restore-Dump} updates $\phi$, $\delta$, and $u$, and may update
+matching archived PDBs, but does not mention $\pi$. The earlier deadline
+ownership theorem already states that advancing $u$ never postpones
+$\texttt{purge\_at}$.
+\end{proof}
+
+\begin{theorem}[Cold-only references do not pin a PDB]
+\label{thm:coldunpin}
+Let $\sigma~\wf$, $p\in\dom(\Pi)$, $\psi(p)=\liv$, $V(p)=\pres$,
+$t \vdash_C u(p)~\coldj_{\mathrm{p}}$, and $\sigma \vdash \LinkR$. Suppose
+that every $d$ with $(\kappa(p),d)\in R$ is such that either
+$\sigma \nvdash \Ret(d)$ or $t \vdash_C u(d)~\coldj_{\mathrm{d}}$. Then
+$t;\sigma \vdash \CandP(p)$. In particular, a non-empty set of references
+from still-retained but already-cold dumps---including \textbf{Work needed}
+dumps past their dump window---does not block automatic PDB archive once
+the PDB's own window has expired. The PDB may then leave live serving; its
+bytes remain archived. If additionally $\mu_{\mathrm{p}}=\enfm$
+and $p\notin\rho$, the rule \textsc{Begin-LRU-Pdb} applies.
+\end{theorem}
+
+\begin{proof}[Proof outline]
+We claim $t;\sigma \nvdash \HasWarm(p)$. Suppose, for a contradiction, that
+$t;\sigma \vdash \HasWarm(p)$. By inversion on \textsc{Has-Warm} there is
+some $d$ such that $t;\sigma \vdash \WarmRef(p,d)$. By inversion on
+\textsc{Warm-Ref}, $(\kappa(p),d)\in R$, $\sigma \vdash \Ret(d)$, and
+$t \vdash_C u(d)~\warmj_{\mathrm{d}}$. The last two conjuncts contradict the
+hypothesis that every such $d$ is either not retained or dump-cold (warmth
+and coldness of the same timestamp are exclusive by inspection of
+\textsc{Dump-Warm} and \textsc{Dump-Cold}). Hence
+$\nvdash\HasWarm(p)$. All other premises of \textsc{Pdb-Cand} are among the
+hypotheses of the theorem, so $t;\sigma \vdash \CandP(p)$. The last
+sentence is \textsc{Pdb-Claimable} plus the reader-gate premise of
+\textsc{Begin-LRU-Pdb}.
+\end{proof}
+
+Theorem~\ref{thm:coldunpin} is the formal statement of the pin rule's
+tradeoff: a still-retained cold dump may lose \emph{live} PDB serving before
+review finishes; the PDB bytes remain archived and can be returned to live
+serving without re-ingest, by operator restore or by automatic reuse when a
+live dump records a matching identity.
+What still protects a PDB is a remaining warm reference, a still-open PDB
+window, incomplete linkage, a non-enforce mode, an active reader at claim
+time, or a decision not to enable the feature.
+
+\section{Alternatives and non-goals}
+\label{sec:alternatives}
+
+A fixed age from ingest would archive a dump used yesterday and a shared PDB
+still used by many retained dumps; a sliding window together with a separate
+warm-reference check covers both cases. A hard storage cap could free
+space faster by sacrificing recently used evidence; this proposal accepts
+temporary or sustained disk pressure when all remaining live-serving bytes
+are protected, and archival itself does not free vault space.
+Pinning a PDB to every retained dump, including cold \textbf{Work needed}
+dumps, would avoid later live-serving symbol misses on unreleased evidence,
+but those dumps could hold shared PDBs in the live catalog
+indefinitely---the alternative the pin rule
+rejects. Per-download audit events would let busy debugger traffic dominate
+the operator event feed, which is why individual SymSrv hits are kept out
+of that feed. Automatic EXE/DLL retention, \texttt{.pd\_} compression,
+per-coverage or per-customer windows, report-only archival, legal-hold
+administration, debugger cache eviction, a destroy-forever path, and a
+separate archive volume or object-storage tier are outside the
+proposal and outside this formalization.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+The proposed feature extends DumpLedger's existing deadline-and-scheduler
+retention with a time-window LRU for dumps and PDBs, off by default, with
+an obligatory preview mode, and without a version-1 size cap. The proposed
+retention outcome is archive, not destroy: vault bytes and analysis reports
+are retained, and objects leave live serving. Archived objects can be
+restored to live serving in place, without re-ingest, and an archived PDB
+can also be reused automatically when a live dump records a matching
+identity. The pin rule
+is deliberately narrow: only a retained live dump still inside its own
+inactivity window holds a PDB in the live catalog. The statics given here make that rule a
+derivability condition on $\WarmRef$ and $\CandP$; the dynamics re-check it
+both at claim time and immediately before PDB finish; and the safety
+theorems state that enforce cannot silently archive a protected object, that
+preview cannot claim, that a completed archive still has its bytes and
+reports, that restore and reuse return only archived objects with retained
+bytes and do not drop $\texttt{purge\_at}$, and that a cold-only reference
+set does not pin.
+The note formalizes a design under review, not a deployed system.
+
+{\footnotesize
+\setlength{\parskip}{0pt}
+\setlength{\itemsep}{2pt plus 1pt}
+\vspace{-0.4em}
+\begin{thebibliography}{9}
+
+\bibitem{harper2016}
+Robert Harper.
+\newblock \emph{Practical Foundations of Programming Languages}.
+\newblock Second edition.
+\newblock Cambridge University Press, 2016.
+
+\bibitem{proposal2026}
+Ayden Lin.
+\newblock Time-window LRU retention for dumps and PDBs.
+\newblock DumpLedger design proposal, unpublished, 29~November 2026.
+
+\end{thebibliography}
+}
+
+\end{document}

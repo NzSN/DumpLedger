@@ -1,0 +1,101 @@
+
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  >=Stealth,
+  x=1mm, y=1mm,
+  line cap=round,
+  line join=round,
+  blk/.style={
+    draw=black!75, rounded corners=1.2pt, align=center,
+    inner xsep=3.2pt, inner ysep=2.2pt, line width=0.5pt,
+    text width=66mm, fill=white},
+  start/.style={blk, fill=blue!9},
+  act/.style={blk, fill=cyan!7},
+  dec/.style={blk, fill=yellow!12, rounded corners=1.2pt,
+              line width=0.7pt, text width=62mm},
+  proto/.style={blk, fill=orange!10},
+  endn/.style={blk, fill=black!8},
+  ok/.style={blk, fill=green!11},
+  arr/.style={-Stealth, line width=0.5pt, draw=black!70},
+  lab/.style={font=\sffamily\tiny, text=black!60, inner sep=0.5pt},
+  title/.style={font=\sffamily\footnotesize\bfseries, anchor=north west},
+]
+% ---- Panel (a), left column ----
+\node[title] (titleA) at (0,0) {(a) One scheduling pass, frozen time $t$};
+
+\node[start, anchor=north west] (nStart) at (0,-6) {%
+  \textbf{nStart}\\Freeze UTC time $t$; remaining budget $B$; load carried turn $\theta$};
+\node[act, anchor=north west] (nRetry) at (0,-19) {%
+  \textbf{nRetry}\\Retry pending archives that are ready (resume interrupted
+  \textsf{FinishArchive}; apply retry backoff)};
+\node[act, anchor=north west] (nDead) at (0,-34) {%
+  \textbf{nDead}\\Service due explicit deadlines ($\pi\neq\emptyset$ and $\pi\le t$): archive, in every mode};
+\node[dec, anchor=north west] (nBud) at (2,-48) {%
+  \textbf{nBud}\\Does remaining budget satisfy $B>0$?};
+\node[act, anchor=north west] (nAlt) at (0,-63) {%
+  \textbf{nAlt}\\Alternate kind $K\in\{\mathrm{dump},\mathrm{PDB}\}$ from $\theta$; flip $\theta$};
+\node[act, anchor=north west] (nSel) at (0,-77) {%
+  \textbf{nSel}\\Indexed select next cold candidate of kind $K$, ordered by $(u~\mathrm{ASC},~\mathrm{id}~\mathrm{ASC})$};
+\node[act, anchor=north west] (nRecheck) at (0,-91) {%
+  \textbf{nRecheck}\\Same write transaction: recheck mode, recency, disposition, phase, deadline, and (for a PDB) the current warm-reference set};
+\node[dec, anchor=north west] (nOk) at (2,-109) {%
+  \textbf{nOk}\\Recheck holds and $\mu_K=\textsf{enforce}$?};
+\node[endn, anchor=north west] (nNoClaim) at (0,-124) {%
+  \textbf{nNoClaim}\\If recheck fails, skip. If $\mu_K\in\{\textsf{off},\textsf{preview}\}$, record candidates only: preview is never an archive queue. No archive intent.};
+\node[proto, anchor=north west] (nEnf) at (0,-143) {%
+  \textbf{nEnf}\\Enter archive protocol for $K$ (panel~(b)); on return, decrement $B$};
+\node[endn, anchor=north west] (nEnd) at (0,-161) {%
+  \textbf{nEnd}\\End pass. Carry $\theta$ across passes when the batch size is one.};
+
+\draw[arr] (nStart) -- (nRetry);
+\draw[arr] (nRetry) -- (nDead);
+\draw[arr] (nDead) -- (nBud);
+\draw[arr] (nBud) -- node[lab, right] {yes} (nAlt);
+\draw[arr] (nAlt) -- (nSel);
+\draw[arr] (nSel) -- (nRecheck);
+\draw[arr] (nRecheck) -- (nOk);
+\draw[arr] (nOk) -- node[lab, right] {no} (nNoClaim);
+\draw[arr] (nNoClaim.west) -- ++(-3.8,0) |- ([yshift=1.0mm] nBud.west)
+  node[lab, pos=0.02, left] {again};
+\draw[arr] (nOk.east) -- ++(3.8,0) |- (nEnf.east)
+  node[lab, pos=0.02, right] {yes};
+\draw[arr] (nEnf.west) -- ++(-3.8,0) |- ([yshift=-1.0mm] nBud.west);
+\draw[arr] (nBud.east) -- ++(3.8,0) |- (nEnd.east)
+  node[lab, pos=0.02, right] {no};
+
+% ---- Panel (b), right column ----
+\node[title] (titleB) at (86,0) {(b) Archive protocol after \textbf{nEnf}};
+
+\node[dec, anchor=north west] (nKind) at (88,-6) {%
+  \textbf{nKind}\\Kind $K$ of the claimed object?};
+
+\node[proto, anchor=north west] (nBegin) at (86,-20) {%
+  \textbf{nBegin}\\Dump: \textsf{BeginArchive} commits $\phi=\textsf{archiving}$ and disables new live downloads};
+\node[proto, anchor=north west] (nFinish) at (86,-35) {%
+  \textbf{nFinish}\\\textsf{FinishArchive}: commit durable $\textsf{archived}$ state; retain vault bytes; retain analysis reports with the dump; keep retention-index edges for restore};
+\node[endn, anchor=north west] (nReceiptD) at (86,-55) {%
+  \textbf{nReceipt}\\Confirm a durable archived commit; vault bytes remain; record one completion; count the object once. A crash before commit leaves a retryable intent for a later \textbf{nRetry}. Return to \textbf{nEnf}.};
+
+\node[proto, anchor=north west] (nIntent) at (86,-79) {%
+  \textbf{nIntent}\\PDB: commit durable $\psi=\textsf{archiving}$, trigger, and artifact ID; reserve the identity so ingest cannot deduplicate against an archiving artifact};
+\node[proto, anchor=north west] (nGate) at (86,-97) {%
+  \textbf{nGate}\\Reader gate (single-process). An automatic claim skips an active reader. A committed explicit intent rejects new opens and lets existing streams drain};
+\node[dec, anchor=north west] (nFinal) at (88,-115) {%
+  \textbf{nFinal}\\Final warm-reference and linkage recheck under the gate, immediately before finish, serialized with publication of dump references};
+\node[ok, anchor=north west] (nCancel) at (86,-136) {%
+  \textbf{nCancel}\\Protection arrived and bytes still exist: cancel the intent and restore \emph{live} serving. Return to \textbf{nEnf}.};
+\node[proto, anchor=north west] (nFinishP) at (86,-154) {%
+  \textbf{nFinishP}\\Commit durable $\textsf{archived}$ state; vault bytes remain; live serving already disabled};
+\node[endn, anchor=north west] (nReceiptP) at (86,-169) {%
+  \textbf{nReceipt\textit{p}}\\Same completion discipline as \textbf{nReceipt}. A dump arriving after archival may miss live serving until restore or automatic reuse; bytes remain archived. Return to \textbf{nEnf}.};
+
+\draw[arr] (nKind) -- node[lab, right] {dump} (nBegin);
+\draw[arr] (nBegin) -- (nFinish);
+\draw[arr] (nFinish) -- (nReceiptD);
+\draw[arr] (nKind.east) -- ++(4.0,0) |- node[lab, pos=0.08, right] {PDB} (nIntent.east);
+\draw[arr] (nIntent) -- (nGate);
+\draw[arr] (nGate) -- (nFinal);
+\draw[arr] (nFinal) -- node[lab, right] {protected} (nCancel);
+\draw[arr] (nFinal.west) -- ++(-3.8,0) |- node[lab, pos=0.02, left] {eligible} (nFinishP.west);
+\draw[arr] (nFinishP) -- (nReceiptP);
+\end{tikzpicture}

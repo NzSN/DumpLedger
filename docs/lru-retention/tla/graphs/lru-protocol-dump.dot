@@ -1,0 +1,171 @@
+// Dump-side action / control-flow graph of LRURetention.tla.
+// Design model, not a live-system trace and not the full TLC state space.
+// Render: dot -Tsvg -o lru-protocol-dump.svg lru-protocol-dump.dot
+//
+// Layout: four stacked stages (modes, lifecycle, eligibility, two-phase
+// archive) plus a compact restore stage and a bottom legend.  Guards are
+// stated in the eligibility boxes rather than as long wrap-around edges.
+
+digraph DumpProtocol {
+  graph [
+    rankdir=TB
+    bgcolor="white"
+    fontname="Helvetica"
+    fontsize=14
+    label="Dump protocol — LRURetention.tla\nArchive, not delete.  TLA+ design model, not a live-system trace"
+    labelloc=t
+    pad="0.35"
+    nodesep="0.45"
+    ranksep="0.38"
+    splines=true
+    newrank=true
+  ];
+  node [fontname="Helvetica", fontsize=11, style="filled", color="#333333"];
+  edge [fontname="Helvetica", fontsize=9, color="#333333"];
+
+  // -------- 1. Modes --------
+  subgraph cluster_modes {
+    label="1.  Dump LRU mode   (default off)";
+    labelloc=t;
+    fontsize=12;
+    fontname="Helvetica";
+    style="rounded,filled";
+    fillcolor="#F6F0FA";
+    color="#8B6BAE";
+    margin=18;
+
+    {rank=same; m_off; m_preview; m_enforce;}
+    m_off [label="off", shape=box, style="rounded,filled", fillcolor="white", color="#8B6BAE", width=1.4];
+    m_preview [label="preview", shape=box, style="rounded,filled", fillcolor="white", color="#8B6BAE", width=1.4];
+    m_enforce [label="enforce", shape=box, style="rounded,filled", fillcolor="#8B6BAE", fontcolor="white", width=1.4];
+    m_note [label="off and preview write no automatic dump claim (PreviewPurity).\nBeginDeadline, FinishDump of a committed intent, and RestoreDump still run in every mode.\nThe due and automatic outcome is archived, with vault bytes and reports retained.\nClaimableD (stage 3) additionally requires enforce.  Restore is not an LRU claim.",
+            shape=note, fillcolor="#F3E8FB", color="#8B6BAE"];
+    m_off -> m_preview -> m_enforce [style=invis, weight=10];
+    m_preview -> m_note [style=invis, weight=10];
+  }
+
+  // -------- 2. Lifecycle --------
+  subgraph cluster_life {
+    label="2.  Dump lifecycle";
+    labelloc=t;
+    fontsize=12;
+    fontname="Helvetica";
+    style="rounded,filled";
+    fillcolor="#F0F6FB";
+    color="#4C78A8";
+    margin=18;
+
+    d_work [label="available,  Work needed  (default)", shape=box, style="rounded,filled", fillcolor="#D6E4F0", width=2.6];
+    a_setrel [label="SetRelease\nRelease for automatic archive\n+ fresh review window", shape=box, fillcolor="#54A24B", fontcolor="white"];
+    d_rel [label="available,  Released", shape=box, style="rounded,filled", fillcolor="#D6E4F0", width=2.6];
+
+    {rank=same; a_setwork; a_analyze; a_reject;}
+    a_setwork [label="SetWork\nno recency change", shape=box, fillcolor="#54A24B", fontcolor="white"];
+    a_analyze [label="Analyze\nfresh report → Work needed\n(from either available disposition;\nadvances recency)", shape=box, fillcolor="#54A24B", fontcolor="white"];
+    a_reject [label="RejectDump", shape=box, fillcolor="#54A24B", fontcolor="white"];
+    d_rej [label="rejected  (bytes present)", shape=box, style="rounded,filled", fillcolor="#D6E4F0", width=2.6];
+
+    d_work -> a_setrel -> d_rel [weight=30];
+    d_rel -> a_setwork [weight=5];
+    d_rel -> a_analyze [weight=5];
+    a_setwork -> d_work [weight=5];
+    a_analyze -> d_work [weight=5];
+    d_work -> a_reject [weight=2];
+    d_rel  -> a_reject [weight=10];
+    a_reject -> d_rej [weight=30];
+  }
+
+  // -------- 3. Eligibility --------
+  subgraph cluster_elig {
+    label="3.  Eligibility   (guards are on the boxes, not wrap-around arrows)";
+    labelloc=t;
+    fontsize=12;
+    fontname="Helvetica";
+    style="rounded,filled";
+    fillcolor="#FFF8E7";
+    color="#C9A227";
+    margin=18;
+
+    p_block [label="Work needed + null purge_at\nis never CandD\n(LRU skips a dump awaiting review;\nreports would be retained anyway)",
+             shape=note, fillcolor="#F8D7DA", color="#A67C00"];
+    p_candd [label="CandD\ncold, present, null purge_at,\nand (Released  or  rejected)",
+             shape=note, fillcolor="#FFF2CC", color="#A67C00"];
+    p_dued [label="DueD\nnon-null purge_at ≤ clock, present,\navailable or rejected\n(deadline owns the schedule even if\nthe dump is Work needed; every mode;\noutcome is archive, not delete)",
+            shape=note, fillcolor="#FFF2CC", color="#A67C00"];
+    p_claimd [label="ClaimableD\n=  CandD  ∧  dump mode = enforce",
+              shape=note, fillcolor="#FFE08A", color="#A67C00"];
+
+    {rank=same; p_block; p_candd; p_dued;}
+    p_block -> p_candd -> p_dued [style=invis, weight=5];
+    p_candd -> p_claimd [weight=10];
+  }
+
+  // -------- 4. Two-phase archive --------
+  subgraph cluster_purge {
+    label="4.  Two-phase archive  (scheduler)";
+    labelloc=t;
+    fontsize=12;
+    fontname="Helvetica";
+    style="rounded,filled";
+    fillcolor="#D6E4F0";
+    color="#4C78A8";
+    margin=18;
+
+    {rank=same; a_beginlru; a_begindead;}
+    a_beginlru  [label="BeginLruDump\nrequires ClaimableD\nand no active reader",
+                 shape=box, fillcolor="#4C78A8", fontcolor="white"];
+    a_begindead [label="BeginDeadline\nrequires DueD and no active reader\n(every mode, including off / preview)",
+                 shape=box, fillcolor="#4C78A8", fontcolor="white"];
+    d_del [label="archiving\nBeginArchive: new live downloads disabled",
+           shape=box, style="rounded,filled", fillcolor="#9EC0DC", width=3.8];
+    a_finish [label="FinishDump\nno reader; vault bytes retained; analysis reports retained;\nindex edges kept for restore; completion receipt recorded",
+              shape=box, fillcolor="#2C5A86", fontcolor="white"];
+    d_gone [label="archived\nidentifier, vault bytes, and reports are kept;\nobject has left live serving",
+            shape=box, style="rounded,filled", fillcolor="#2C5A86", fontcolor="white", width=3.8];
+
+    a_beginlru  -> d_del [label="trigger = lru", penwidth=1.7, weight=10];
+    a_begindead -> d_del [label="trigger = deadline", penwidth=1.7, weight=10];
+    d_del -> a_finish -> d_gone [penwidth=1.7, weight=20];
+  }
+
+  // -------- 5. Restore --------
+  subgraph cluster_restore {
+    label="5.  Restore  (operator, every mode; not an LRU claim)";
+    labelloc=t;
+    fontsize=12;
+    fontname="Helvetica";
+    style="rounded,filled";
+    fillcolor="#EAF6EA";
+    color="#2E7A2E";
+    margin=18;
+
+    a_restore [label="RestoreDump\nbytes still present; same identifier; no new ID\nreturns Work needed; reports stay attached;\npurge_at is left unchanged (even if already due);\nrecency = max(u, clock); may reuse referenced archived PDBs",
+               shape=box, fillcolor="#2E7A2E", fontcolor="white"];
+    d_back [label="available,  Work needed\nsame identifier; stage-2 lifecycle resumes",
+            shape=box, style="rounded,filled", fillcolor="#C8E6C9", width=3.8];
+    a_restore -> d_back [penwidth=1.7, weight=20];
+  }
+
+  // -------- Legend --------
+  subgraph cluster_legend {
+    label="Notes  (environment and deadline ownership)";
+    labelloc=t;
+    fontsize=12;
+    fontname="Helvetica";
+    style="rounded,filled";
+    fillcolor="#EAF6EA";
+    color="#54A24B";
+    margin=16;
+
+    legend [shape=note, fillcolor="#EAF6EA", color="#54A24B", label="TouchDump — successful content GET; advances last-use; takes a reader.\nSetDeadline — writes purge_at, which then owns this dump's schedule.\nReleaseReader — drops the reservation on EOF, abort, or error.\nUse, Work needed, Release, and RestoreDump never postpone an explicit purge_at.\nRestoreDump is distinct from mid-archiving cancel (dumps have no mid-archive cancel)."];
+  }
+
+  // Vertical stage connectors only — no wrap-around guard edges.
+  m_note   -> d_work      [style=invis, weight=80];
+  d_rej    -> p_candd     [style=invis, weight=80];
+  p_claimd -> a_beginlru  [style=invis, weight=20];
+  p_claimd -> a_beginlru  [penwidth=1.7, weight=10];
+  p_dued   -> a_begindead [penwidth=1.7, weight=10];
+  d_gone   -> a_restore   [penwidth=1.7, weight=10];
+  d_back   -> legend      [style=invis, weight=80];
+}
