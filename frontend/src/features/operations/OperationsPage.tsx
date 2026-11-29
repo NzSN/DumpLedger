@@ -21,6 +21,8 @@ import { EmptyState } from "../../shared/components/empty-state";
 import { integrityStatusPresentation } from "../../shared/status";
 import { useOperationsPolling } from "./use-operations-polling";
 import { TransferSection } from "../transfer/TransferSection";
+import { useHttpClient } from "../../shared/http-client-context";
+import { usePermission } from "../../app/SessionProvider";
 
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
 
@@ -157,8 +159,89 @@ function ReadyView({ data }: { readonly data: OperationsResponse }): ReactNode {
           <IntegrityPanel data={data} />
         </Panel>
       </div>
+      <RetentionPanel retention={data.retention} />
       <TransferSection />
     </>
+  );
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+function RetentionPanel({ retention }: { readonly retention: unknown }): ReactNode {
+  const client = useHttpClient();
+  const canRestoreDump = usePermission("retention.manage");
+  const canRestoreSymbol = usePermission("symbols.restore");
+  if (retention === undefined) return null;
+  const data = asRecord(retention);
+  const settings = asRecord(data?.settings);
+  const archivedDumps = Array.isArray(data?.archivedDumps) ? data.archivedDumps as Array<Record<string, unknown>> : [];
+  const archivedSymbols = Array.isArray(data?.archivedSymbols) ? data.archivedSymbols as Array<Record<string, unknown>> : [];
+  return (
+    <Panel title="LRU retention" subtitle="Automatic archive is off until a mode is set to preview or enforce. Archived objects keep vault bytes and can be restored in place.">
+      <div className="row col-4">
+        <RuntimeMetric label="Dump mode" value={String(settings?.dumpMode ?? "off")} subtext={`${String(settings?.dumpWindowDays ?? 30)} day window`} />
+        <RuntimeMetric label="PDB mode" value={String(settings?.pdbMode ?? "off")} subtext={`${String(settings?.pdbWindowDays ?? 90)} day window`} />
+        <RuntimeMetric label="Dump candidates" value={String(data?.dumpCandidates ?? 0)} subtext="Cold released dumps" />
+        <RuntimeMetric label="PDB candidates" value={String(data?.pdbCandidates ?? 0)} subtext="Cold unpinned PDBs" />
+      </div>
+      <p className="side-copy">
+        Last pass {data?.lastPassAt === null || data?.lastPassAt === undefined ? "has not run yet" : String(data.lastPassAt)}.
+        Blocked: {String(data?.blockedWorkNeeded ?? 0)} work needed, {String(data?.blockedWarmRefs ?? 0)} pinned by warm references,
+        {data?.incompleteLinkage === true ? " linkage is incomplete." : " linkage is ready."}
+      </p>
+      {archivedDumps.length === 0 && archivedSymbols.length === 0 ? (
+        <EmptyState title="No archived objects" icon="◇">Nothing has left live serving through archive yet.</EmptyState>
+      ) : (
+        <div className="table-responsive">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Object</th>
+                <th>State</th>
+                <th>Notes</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {archivedDumps.map((dump) => {
+                const dumpId = String(dump.dumpId);
+                const due = dump.purgeAt !== null && dump.purgeAt !== undefined;
+                return (
+                  <tr key={dumpId}>
+                    <td className="cell-strong">{dumpId}</td>
+                    <td>{String(dump.phase)}</td>
+                    <td>{due ? `deadline ${String(dump.purgeAt)} will still apply after restore` : "no explicit deadline"}</td>
+                    <td>
+                      {canRestoreDump && dump.phase === "archived" ? (
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => void client.mutate({ path: `/api/v1/dumps/${encodeURIComponent(dumpId)}/restore`, method: "POST" })}>Restore</button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+              {archivedSymbols.map((symbol) => {
+                const artifactId = String(symbol.artifactId);
+                const occupant = symbol.identityOccupant;
+                return (
+                  <tr key={artifactId}>
+                    <td className="cell-strong">{artifactId}</td>
+                    <td>{String(symbol.servingState)}</td>
+                    <td>{occupant === null || occupant === undefined ? "identity is free" : `blocked by live identity occupant ${String(occupant)}`}</td>
+                    <td>
+                      {canRestoreSymbol && symbol.servingState === "archived" && (occupant === null || occupant === undefined) ? (
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => void client.mutate({ path: `/api/v1/symbols/${encodeURIComponent(artifactId)}/restore`, method: "POST" })}>Restore</button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
   );
 }
 

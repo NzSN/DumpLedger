@@ -99,10 +99,13 @@ export interface HttpApplicationPort {
   /** Public grant-quota query (batch upload design); undefined hides unknown/revoked/expired secrets. */
   grantQuota(grantSecret: string): GrantQuotaResponse | undefined;
   revokeGrant(grantId: string): MutationResult;
-  setRetention(dumpId: string, purgeAt: string): MutationResult;
+  setRetention(dumpId: string, purgeAt: string | null): MutationResult;
+  setDumpDisposition(dumpId: string, disposition: "work_needed" | "released"): MutationResult & { readonly disposition?: "work_needed" | "released"; readonly purgeAt?: string | null };
+  restoreDump(dumpId: string): MutationResult;
+  restoreSymbol?(artifactId: string): MutationResult;
   caseManifest(caseId: string): unknown;
   openDownload(dumpId: string): { readonly phase: string; readonly byteSize: bigint; readonly bytes: Readable } | undefined;
-  operations(): { readonly integrityErrors: readonly string[] };
+  operations(): { readonly integrityErrors: readonly string[]; readonly retention?: unknown };
   dashboard(): DashboardResponse;
   /** `GET /api/v1/customers`: every customer (id + display name) for the analyzer's name resolution. */
   listCustomers(): CustomerListResponse;
@@ -146,7 +149,7 @@ export interface HttpApplicationPort {
   appendSymbolBytes(artifactId: string, chunk: Uint8Array): void;
   syncSymbolStaging(artifactId: string): void;
   openSymbolStagingReader(artifactId: string): (ByteReader & { close(): void }) | undefined;
-  purgeSymbol(artifactId: string): MutationResult;
+  purgeSymbol(artifactId: string): MutationResult & { readonly status?: 202 | 204 };
   /** Symsrv read lookup: matches either identity pair (debug or code). */
   openSymbolArtifact(name: string, id: string):
     | { readonly byteSize: bigint; readonly stream: Readable }

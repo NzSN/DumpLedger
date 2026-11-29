@@ -40,6 +40,7 @@ export function registerOperationRoutes(server: FastifyInstance, ctx: RouteConte
           uploads: uploadAdmission.snapshot(),
           postProcessing: options.postProcessingQueue?.snapshot() ?? { pending: 0, exhausted: 0, totalRetries: 0 },
           runtimeJobs: options.runtimeJobs?.map(job => job.snapshot()) ?? [],
+          ...(options.application.operations().retention === undefined ? {} : { retention: options.application.operations().retention as Readonly<Record<string, unknown>> }),
         }),
       );
   });
