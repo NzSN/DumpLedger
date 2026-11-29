@@ -358,7 +358,7 @@ class Engine implements DumpLedgerEngine {
     for (const ref of this.ledger.dumpPdbRefs(dumpId)) {
       const artifact=this.ledger.findSymbolArtifact(ref.debugFile, ref.debugId, "pdb");
       if (artifact===undefined) continue;
-      if (artifact.servingState==="live") this.ledger.touchSymbolUse(artifact.artifactId, occurredAt, "pdb_reference");
+      if (artifact.servingState==="live" || artifact.servingState==="archiving") this.ledger.touchSymbolUse(artifact.artifactId, occurredAt, "pdb_reference");
       else if (artifact.servingState==="archived") {
         try { this.ledger.restoreSymbol(artifact.artifactId, "reuse", {eventId:this.ids.next("audit"),occurredAt}); }
         catch (error) { if (!(error instanceof DumpLedgerError) || error.code!=="invalid_transition") throw error; }

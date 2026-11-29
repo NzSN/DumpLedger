@@ -53,6 +53,7 @@ import {
 import { parsePdbIdentity, type PdbIdentity } from "../symbols/identity.js";
 import { dumpEntryName } from "../transfer/manifest.js";
 import { parseTarSize } from "../transfer/tar.js";
+import { LRU_DAY_MS, type RetentionSettings } from "../domain/retention.js";
 import { MemoryVault } from "../vault/memory-vault.js";
 
 const MODEL_SLOTS = [1n, 2n] as const;
@@ -62,6 +63,21 @@ const CASE_SLOTS = [1n, 2n] as const;
 const MODEL_TOKEN_MAX_UPLOADS = new Map<bigint, number>([[1n, 1], [2n, 2]]);
 const NO_COVERAGE = "unclassified";
 const DEFAULT_UPLOAD_BYTES = new TextEncoder().encode("DumpLedger model-based test payload");
+const MBT_EPOCH = "2026-09-04T00:00:00.000Z";
+const MBT_RETENTION: RetentionSettings = {
+  dumpMode: "off",
+  pdbMode: "off",
+  dumpWindowDays: 2,
+  pdbWindowDays: 4,
+};
+
+function daysFromEpoch(iso: string): bigint {
+  const delta = Date.parse(iso) - Date.parse(MBT_EPOCH);
+  if (!Number.isFinite(delta) || delta < 0 || delta % LRU_DAY_MS !== 0) {
+    throw new Error(`timestamp ${iso} is not a whole number of model days from ${MBT_EPOCH}`);
+  }
+  return BigInt(delta / LRU_DAY_MS);
+}
 const EXPORT_KEY = new Uint8Array(32).fill(0x44);
 const OTHER_KEY = new Uint8Array(32).fill(0x55);
 
@@ -209,6 +225,7 @@ interface Instance {
   readonly engine: DumpLedgerEngine;
   readonly vault: MemoryVault;
   readonly inspector: ScriptedInspector;
+  readonly clock: DeterministicClock;
 }
 
 interface ExportRecord {
@@ -687,7 +704,8 @@ export class TransferMbtHarness {
 
   observe(): State {
     this.probe.observeCalls += 1;
-    const projection = this.requireInstance().engine.snapshot();
+    const instance = this.requireInstance();
+    const projection = instance.engine.snapshot();
     const grantBySlot = (modelSlot: bigint) => {
       const grant = this.grants.get(modelSlot);
       if (grant === undefined) return undefined;
@@ -794,6 +812,59 @@ export class TransferMbtHarness {
       caseDone: vSetInt(this.caseDone),
       done: vSetInt(this.done),
       tokDone: vSetInt(this.tokDone),
+      dumpMode: vStr(instance.engine.retentionSettings().dumpMode),
+      pdbMode: vStr(instance.engine.retentionSettings().pdbMode),
+      clock: vInt(daysFromEpoch(instance.clock.now())),
+      dumpDisp: vSeqStr(MODEL_SLOTS.map(
+        (modelSlot) => dumpBySlot(modelSlot)?.disposition ?? "work_needed",
+      )),
+      dumpUse: vSeqInt(MODEL_SLOTS.map((modelSlot) => {
+        const lastUsedAt = dumpBySlot(modelSlot)?.lastUsedAt;
+        return lastUsedAt === null || lastUsedAt === undefined ? 0n : daysFromEpoch(lastUsedAt);
+      })),
+      dumpDeadline: vSeqInt(MODEL_SLOTS.map((modelSlot) => {
+        const purgeAt = dumpBySlot(modelSlot)?.purgeAt;
+        return purgeAt === null || purgeAt === undefined ? 0n : daysFromEpoch(purgeAt);
+      })),
+      dumpTrigger: vSeqStr(MODEL_SLOTS.map(
+        (modelSlot) => dumpBySlot(modelSlot)?.archiveTrigger ?? "none",
+      )),
+      pdbPhase: vSeqStr(MODEL_SLOTS.map((modelSlot) => {
+        const artifactId = this.registeredSymbolArtifact(modelSlot);
+        if (artifactId === undefined) return "absent";
+        const found = instance.engine.listSymbolArtifacts().find(
+          (candidate) => candidate.artifactId === artifactId,
+        );
+        if (found === undefined) {
+          throw new Error(`mapped symbol slot ${modelSlot} is missing from the ledger`);
+        }
+        return found.servingState;
+      })),
+      pdbUse: vSeqInt(MODEL_SLOTS.map((modelSlot) => {
+        const artifactId = this.registeredSymbolArtifact(modelSlot);
+        if (artifactId === undefined) return 0n;
+        const found = instance.engine.listSymbolArtifacts().find(
+          (candidate) => candidate.artifactId === artifactId,
+        );
+        if (found === undefined) {
+          throw new Error(`mapped symbol slot ${modelSlot} is missing from the ledger`);
+        }
+        return found.lastUsedAt === null ? 0n : daysFromEpoch(found.lastUsedAt);
+      })),
+      pdbTrigger: vSeqStr(MODEL_SLOTS.map((modelSlot) => {
+        const artifactId = this.registeredSymbolArtifact(modelSlot);
+        if (artifactId === undefined) return "none";
+        const found = instance.engine.listSymbolArtifacts().find(
+          (candidate) => candidate.artifactId === artifactId,
+        );
+        if (found === undefined) {
+          throw new Error(`mapped symbol slot ${modelSlot} is missing from the ledger`);
+        }
+        return found.archiveTrigger ?? "none";
+      })),
+      // Transfer AcceptI does not record index edges; symbolRefs stay empty
+      // except PurgeSymbolI which subtracts from that empty set.
+      symbolRefs: vSetInt(new Set()),
     };
     return state;
   }
@@ -932,12 +1003,14 @@ export class TransferMbtHarness {
     /* The wiped target is a fresh deployment: like real random ids/secrets,
        its deterministic id sequence and grant secrets must not collide with
        the source instance's (both would otherwise restart at zero). */
+    const clock = new DeterministicClock(MBT_EPOCH);
     const engine = createDumpLedgerEngine({
       databasePath: ":memory:",
       vault,
       inspection: inspector,
       grantSecretKey,
-      clock: new DeterministicClock("2026-09-04T00:00:00.000Z"),
+      clock,
+      retention: MBT_RETENTION,
       entropy: new DeterministicEntropy(generation === 0
         ? [
           "dump-ledger-transfer-mbt-secret-1",
@@ -949,7 +1022,7 @@ export class TransferMbtHarness {
         ]),
       ids: new DeterministicIds(generation === 0 ? 0 : 1_000_000),
     });
-    return { engine, vault, inspector };
+    return { engine, vault, inspector, clock };
   }
 
   private provideCleanExportsDir(): void {

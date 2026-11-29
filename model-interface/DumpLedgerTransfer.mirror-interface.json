@@ -1,6 +1,6 @@
 {
   "schema": "mirrors.model-interface/v1",
-  "interfaceVersion": "1.0.0",
+  "interfaceVersion": "1.1.0",
   "model": {
     "module": "DumpLedgerTransfer",
     "source": "specs/DumpLedgerTransfer.tla"
@@ -688,6 +688,61 @@
     {
       "id": "BundleSymbols",
       "wireName": "bundleSymbols",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpMode",
+      "wireName": "dumpMode",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbMode",
+      "wireName": "pdbMode",
+      "provenance": "implementation"
+    },
+    {
+      "id": "Clock",
+      "wireName": "clock",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpDisp",
+      "wireName": "dumpDisp",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpUse",
+      "wireName": "dumpUse",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpDeadline",
+      "wireName": "dumpDeadline",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpTrigger",
+      "wireName": "dumpTrigger",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbPhase",
+      "wireName": "pdbPhase",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbUse",
+      "wireName": "pdbUse",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbTrigger",
+      "wireName": "pdbTrigger",
+      "provenance": "implementation"
+    },
+    {
+      "id": "SymbolRefs",
+      "wireName": "symbolRefs",
       "provenance": "implementation"
     }
   ]

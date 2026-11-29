@@ -3,7 +3,8 @@
 `DumpLedger.tla` is a finite executable model of operator-controlled case
 workflow, closure-time grant revocation, one-time grant consumption, immutable
 case association, crash-sensitive object promotion, validation, availability,
-rejection, and purge.
+rejection, purge, and LRU retention (archive-in-place, restore/reuse, and the
+warm-reference pin).
 
 ![DumpLedger TLA+ lifecycle](DumpLedger.svg)
 
@@ -56,9 +57,9 @@ The diagram `DumpLedgerTransfer.svg` is generated from the checked-in
 `test/fixtures/mbt/traces/`; they are generation evidence, not substitutes for
 the complete TLC check or bounded `SafetyInvariant` check.
 
-The current case-workflow revision is specification-only. The checked-in model
-interface and MBT traces still describe the earlier grant/dump-only model and
-must remain visibly stale until the runtime implementation and generated
-artifacts are refreshed together.
+The checked-in model interface and MBT traces cover case workflow and LRU
+retention. After editing the TLA, regenerate traces and run
+`pnpm run check:model-interface` so locks, generated bindings, and fixtures
+stay in lockstep with the model.
 
 See `docs/formal-model.md` for the abstraction map and evidence limits.
