@@ -16,6 +16,7 @@ import { DEFAULT_UPLOAD_TIMEOUTS, validateUploadTimeouts } from "./intake/bounde
 import { createVaultMinidumpInspectionPort } from "./inspection/index.js";
 import { EngineUploadLifecycle, EngineUploadPostProcessor, VaultUploadSink } from "./intake/intake-facade.js";
 import { PostProcessingQueue } from "./intake/post-processing-queue.js";
+import { retentionSettingsFromEnvironment } from "./domain/retention.js";
 import { reconcile } from "./recovery/reconcile.js";
 import { runRetention } from "./recovery/retention.js";
 import { TransferManager } from "./transfer/manager.js";
@@ -69,6 +70,7 @@ export async function main(): Promise<void> {
   const postProcessingAttempts = positiveIntegerEnvironment("DUMP_LEDGER_POST_PROCESSING_ATTEMPTS", 5);
   const retentionIntervalMs = positiveIntegerEnvironment("DUMP_LEDGER_RETENTION_INTERVAL_MS", 60_000);
   const retentionBatchSize = positiveIntegerEnvironment("DUMP_LEDGER_RETENTION_BATCH_SIZE", 32);
+  const lruSettings = retentionSettingsFromEnvironment(process.env);
   // Webhook dispatcher (docs/webhook-notifications-design.md, "Configuration"):
   // exactly `on` enables it; when off, no dispatcher is built and the
   // management routes still serve subscriptions. The tuning variables are read
@@ -101,6 +103,7 @@ export async function main(): Promise<void> {
     vault,
     inspection: createVaultMinidumpInspectionPort(vault),
     grantSecretKey: configuredGrantKey,
+    retention: lruSettings,
   });
   let webhookDispatcher: WebhookDispatcher | undefined;
   let identity;

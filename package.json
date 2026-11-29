@@ -22,7 +22,7 @@
     "start": "node dist/src/main.js",
     "test": "pnpm run typecheck && pnpm run check:model-interface && pnpm run build && pnpm run test:unit && pnpm run test:integration && pnpm run test:mbt",
     "test:integration": "node --test dist/test/integration/**/*.test.js",
-    "test:mbt": "node --test dist/test/mbt/**/*.test.js",
+    "test:mbt": "node --test --test-concurrency=1 dist/test/mbt/**/*.test.js",
     "test:unit": "node --test dist/test/unit/**/*.test.js",
     "typecheck": "pnpm run typecheck:contracts && pnpm run typecheck:web && tsc -p tsconfig.json --noEmit",
     "typecheck:contracts": "pnpm --filter @dump-ledger/http-contracts typecheck",

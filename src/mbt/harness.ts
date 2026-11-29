@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 
-import type { CaseId, DumpId, GrantId } from "../domain/ids.js";
+import type { CaseId, DumpId, GrantId, SymbolArtifactId } from "../domain/ids.js";
 import { isCoverageKind, type CoverageKind } from "../domain/lifecycle.js";
+import {
+  isLruMode,
+  LRU_DAY_MS,
+  type LruMode,
+  type RetentionSettings,
+} from "../domain/retention.js";
 import {
   createDumpLedgerEngine,
   DeterministicClock,
@@ -14,14 +20,22 @@ import type { InspectionOutcome, InspectionPort } from "../engine/inspection-por
 import type { TransitionSuccess } from "../engine/projection.js";
 import type {
   AcceptDumpInput,
+  BeginDeadlineInput,
+  BeginLruDumpInput,
+  BeginLruPdbInput,
   BeginPurgeInput,
   BeginUploadInput,
+  CancelPdbInput,
   CloseCaseInput,
   DumpLedgerBinding,
   DumpLedgerObservation,
   DumpLedgerPort,
   ExpireTokenInput,
+  ExplicitPdbInput,
   FailUploadInput,
+  FinishArchiveInput,
+  FinishExplicitPdbInput,
+  FinishLruPdbInput,
   FinishPurgeInput,
   IngestSymbolInput,
   IssueTokenInput,
@@ -31,10 +45,20 @@ import type {
   RecordAnalysisInput,
   RejectDumpInput,
   ResolveCaseInput,
+  RestoreDumpInput,
+  RestorePdbInput,
   ResumeInvestigationInput,
   RevokeTokenInput,
   SealUploadInput,
+  SetDeadlineInput,
+  SetDumpModeInput,
+  SetPdbModeInput,
+  SetReleaseInput,
+  SetWorkInput,
   StartInvestigationInput,
+  TickInput,
+  TouchDumpInput,
+  TouchPdbInput,
   WaitForCustomerInput,
 } from "../generated/dump-ledger/DumpLedgerMirror.generated.js";
 import { createVaultMinidumpInspectionPort } from "../inspection/index.js";
@@ -46,6 +70,37 @@ const MODEL_SLOTS = [1n, 2n] as const;
  * models a one-time grant, slot 2 a two-slot batch grant. */
 const MODEL_TOKEN_MAX_UPLOADS = new Map<bigint, number>([[1n, 1], [2n, 2]]);
 const DEFAULT_UPLOAD_BYTES = new TextEncoder().encode("DumpLedger model-based test payload");
+const MBT_EPOCH = "2026-09-04T00:00:00.000Z";
+const MBT_DUMP_WINDOW_DAYS = 2;
+const MBT_PDB_WINDOW_DAYS = 4;
+
+function mbtRetention(dumpMode: LruMode, pdbMode: LruMode): RetentionSettings {
+  return {
+    dumpMode,
+    pdbMode,
+    dumpWindowDays: MBT_DUMP_WINDOW_DAYS,
+    pdbWindowDays: MBT_PDB_WINDOW_DAYS,
+  };
+}
+
+function symbolIdentity(symbolSlot: bigint): { debugFile: string; debugId: string } {
+  return {
+    debugFile: `mod${symbolSlot}.pdb`,
+    debugId: `${symbolSlot.toString(16).toUpperCase().padStart(2, "0")}${"0".repeat(30)}1`,
+  };
+}
+
+function daysFromEpoch(iso: string): bigint {
+  const delta = Date.parse(iso) - Date.parse(MBT_EPOCH);
+  if (!Number.isFinite(delta) || delta < 0 || delta % LRU_DAY_MS !== 0) {
+    throw new Error(`timestamp ${iso} is not a whole number of model days from ${MBT_EPOCH}`);
+  }
+  return BigInt(delta / LRU_DAY_MS);
+}
+
+function isoFromDays(days: bigint): string {
+  return new Date(Date.parse(MBT_EPOCH) + Number(days) * LRU_DAY_MS).toISOString();
+}
 
 export interface MbtProbe {
   factoryCalls: number;
@@ -75,7 +130,7 @@ export function createMbtProbe(): MbtProbe {
 }
 
 interface ControlledInspector extends InspectionPort {
-  accept(coverage: CoverageKind): void;
+  accept(coverage: CoverageKind, facts?: Readonly<Record<string, unknown>>): void;
   reject(): void;
 }
 
@@ -85,11 +140,11 @@ class ScriptedInspector implements ControlledInspector {
     error: "inspection outcome was not configured",
   };
 
-  accept(coverage: CoverageKind): void {
+  accept(coverage: CoverageKind, facts: Readonly<Record<string, unknown>> = { source: "mbt-scripted-inspector" }): void {
     this.outcome = {
       ok: true,
       coverage,
-      facts: { source: "mbt-scripted-inspector" },
+      facts,
     };
   }
 
@@ -124,6 +179,7 @@ interface Session {
   readonly engine: DumpLedgerEngine;
   readonly vault: Vault;
   readonly inspector: ControlledInspector;
+  readonly clock: DeterministicClock;
   readonly cases: readonly [CaseId, CaseId];
   readonly grants: Map<bigint, { readonly grantId: GrantId; readonly secret: string }>;
   readonly symbols: Map<bigint, { readonly artifactId: string }>;
@@ -192,60 +248,7 @@ export class MbtHarness {
   initialize(): void {
     if (this.disposed) throw new Error("MBT harness is disposed");
     this.closeSession();
-
-    const vault = this.options.vaultFactory?.() ?? new MemoryVault();
-    const inspector = this.options.productionInspection === true
-      ? new ProductionInspector(vault)
-      : new ScriptedInspector();
-    const engine = createDumpLedgerEngine({
-      databasePath: ":memory:",
-      vault,
-      inspection: inspector,
-      grantSecretKey: new Uint8Array(32).fill(0x44),
-      clock: new DeterministicClock("2026-09-04T00:00:00.000Z"),
-      entropy: new DeterministicEntropy([
-        "dump-ledger-mbt-secret-token-1",
-        "dump-ledger-mbt-secret-token-2",
-      ]),
-      ids: new DeterministicIds(),
-    });
-    this.probe.sessionCreates += 1;
-
-    try {
-      const customerOne = requireResult(this.executeOn(engine, {
-        type: "CreateCustomer",
-        displayName: "Model customer 1",
-      }).customerId, "customerId");
-      const caseOne = requireResult(this.executeOn(engine, {
-        type: "CreateCase",
-        customerId: customerOne,
-        title: "Model case 1",
-      }).caseId, "caseId");
-      const customerTwo = requireResult(this.executeOn(engine, {
-        type: "CreateCustomer",
-        displayName: "Model customer 2",
-      }).customerId, "customerId");
-      const caseTwo = requireResult(this.executeOn(engine, {
-        type: "CreateCase",
-        customerId: customerTwo,
-        title: "Model case 2",
-      }).caseId, "caseId");
-
-      this.session = {
-        engine,
-        vault,
-        inspector,
-        cases: [caseOne, caseTwo],
-        grants: new Map(),
-        symbols: new Map(),
-        dumps: new Map(),
-        dumpSha256: new Map(),
-      };
-    } catch (error) {
-      engine.close();
-      this.probe.sessionCloses += 1;
-      throw error;
-    }
+    this.openSession(new DeterministicClock(MBT_EPOCH), mbtRetention("off", "off"), true);
   }
 
   startInvestigation(caseValue: bigint): void {
@@ -349,12 +352,22 @@ export class MbtHarness {
     });
   }
 
-  acceptDump(dumpValue: bigint, kind: string): void {
+  acceptDump(dumpValue: bigint, kind: string, symbolValue = 0n): void {
     if (!isCoverageKind(kind)) {
       throw new RangeError(`unsupported coverage kind ${kind}`);
     }
     const session = this.requireSession();
-    session.inspector.accept(kind);
+    const facts: Record<string, unknown> = { source: "mbt-scripted-inspector", modules: [] };
+    if (symbolValue !== 0n) {
+      const symbolSlot = slot(symbolValue, "symbol");
+      const identity = symbolIdentity(symbolSlot);
+      facts["modules"] = [{
+        name: `model-module-${symbolSlot}.dll`,
+        debugFile: identity.debugFile,
+        debugId: identity.debugId,
+      }];
+    }
+    session.inspector.accept(kind, facts);
     this.execute({
       type: "AcceptDump",
       dumpId: this.requireDump(dumpValue),
@@ -418,12 +431,12 @@ export class MbtHarness {
     const symbolVault = session.vault as unknown as SymbolVault;
     symbolVault.appendSymbol(artifactId as never, bytes);
     symbolVault.syncAndCloseSymbol(artifactId as never);
-    const debugId = `${symbolSlot.toString(16).toUpperCase().padStart(2, "0")}${"0".repeat(30)}1`;
+    const identity = symbolIdentity(symbolSlot);
     const sealed = this.execute({
       type: "SealSymbol",
       artifactId: artifactId as never,
-      debugFile: `mod${symbolSlot}.pdb`,
-      debugId,
+      debugFile: identity.debugFile,
+      debugId: identity.debugId,
       kind: "pdb",
       byteSize: BigInt(bytes.byteLength),
       sha256: createHash("sha256").update(bytes).digest("hex"),
@@ -442,6 +455,137 @@ export class MbtHarness {
     if (symbol === undefined) throw new Error(`symbol slot ${symbolSlot} is not registered`);
     this.execute({ type: "PurgeSymbol", artifactId: symbol.artifactId as never });
     session.symbols.delete(symbolSlot);
+  }
+
+
+  setDumpMode(mode: string): void {
+    if (!isLruMode(mode)) throw new RangeError(`unsupported dump LRU mode ${mode}`);
+    const current = this.requireSession().engine.retentionSettings();
+    if (current.dumpMode === mode) {
+      throw new Error(`dump LRU mode is already ${mode}`);
+    }
+    this.rebuildRetention(mode, current.pdbMode);
+  }
+
+  setPdbMode(mode: string): void {
+    if (!isLruMode(mode)) throw new RangeError(`unsupported PDB LRU mode ${mode}`);
+    const current = this.requireSession().engine.retentionSettings();
+    if (current.pdbMode === mode) {
+      throw new Error(`PDB LRU mode is already ${mode}`);
+    }
+    this.rebuildRetention(current.dumpMode, mode);
+  }
+
+  tick(time: bigint): void {
+    this.requireSession().clock.set(isoFromDays(time));
+  }
+
+  touchDump(dumpValue: bigint): void {
+    this.requireSession().engine.touchLiveDumpOpen(this.requireDump(dumpValue));
+  }
+
+  touchPdb(symbolValue: bigint): void {
+    this.requireSession().engine.touchLiveSymbolOpen(this.requireSymbol(symbolValue));
+  }
+
+  setWork(dumpValue: bigint): void {
+    this.execute({
+      type: "SetDumpDisposition",
+      dumpId: this.requireDump(dumpValue),
+      disposition: "work_needed",
+    });
+  }
+
+  setRelease(dumpValue: bigint): void {
+    this.execute({
+      type: "SetDumpDisposition",
+      dumpId: this.requireDump(dumpValue),
+      disposition: "released",
+    });
+  }
+
+  setDeadline(dumpValue: bigint, time: bigint): void {
+    this.execute({
+      type: "SetRetention",
+      dumpId: this.requireDump(dumpValue),
+      purgeAt: time === 0n ? null : isoFromDays(time),
+    });
+  }
+
+  beginDeadline(dumpValue: bigint): void {
+    this.execute({
+      type: "BeginArchive",
+      dumpId: this.requireDump(dumpValue),
+      trigger: "deadline",
+    });
+  }
+
+  beginLruDump(dumpValue: bigint): void {
+    this.execute({
+      type: "BeginArchive",
+      dumpId: this.requireDump(dumpValue),
+      trigger: "lru",
+    });
+  }
+
+  finishArchive(dumpValue: bigint): void {
+    this.execute({
+      type: "FinishArchive",
+      dumpId: this.requireDump(dumpValue),
+    });
+  }
+
+  beginLruPdb(symbolValue: bigint): void {
+    this.execute({
+      type: "BeginSymbolArchive",
+      artifactId: this.requireSymbol(symbolValue),
+      trigger: "lru",
+    });
+  }
+
+  explicitPdb(symbolValue: bigint): void {
+    this.execute({
+      type: "BeginSymbolArchive",
+      artifactId: this.requireSymbol(symbolValue),
+      trigger: "operator",
+      overrideWarmRefs: true,
+    });
+  }
+
+  finishLruPdb(symbolValue: bigint): void {
+    this.execute({
+      type: "FinishSymbolArchive",
+      artifactId: this.requireSymbol(symbolValue),
+    });
+  }
+
+  finishExplicitPdb(symbolValue: bigint): void {
+    this.execute({
+      type: "FinishSymbolArchive",
+      artifactId: this.requireSymbol(symbolValue),
+    });
+  }
+
+  cancelPdb(symbolValue: bigint): void {
+    this.execute({
+      type: "CancelSymbolArchive",
+      artifactId: this.requireSymbol(symbolValue),
+    });
+  }
+
+  restoreDump(dumpValue: bigint): void {
+    this.execute({
+      type: "RestoreDump",
+      dumpId: this.requireDump(dumpValue),
+    });
+  }
+
+  restorePdb(symbolValue: bigint): void {
+    this.execute({
+      type: "RestoreSymbol",
+      artifactId: this.requireSymbol(symbolValue),
+      trigger: "operator",
+    });
   }
 
   observe(): DumpLedgerObservation {
@@ -556,6 +700,34 @@ export class MbtHarness {
           return mapped;
         })
         .sort((left, right) => Number(left - right)),
+      dumpMode: session.engine.retentionSettings().dumpMode,
+      pdbMode: session.engine.retentionSettings().pdbMode,
+      clock: daysFromEpoch(session.clock.now()),
+      dumpDisp: MODEL_SLOTS.map(
+        (modelSlot) => dumpBySlot(modelSlot)?.disposition ?? "work_needed",
+      ),
+      dumpUse: MODEL_SLOTS.map((modelSlot) => {
+        const lastUsedAt = dumpBySlot(modelSlot)?.lastUsedAt;
+        return lastUsedAt === null || lastUsedAt === undefined ? 0n : daysFromEpoch(lastUsedAt);
+      }),
+      dumpDeadline: MODEL_SLOTS.map((modelSlot) => {
+        const purgeAt = dumpBySlot(modelSlot)?.purgeAt;
+        return purgeAt === null || purgeAt === undefined ? 0n : daysFromEpoch(purgeAt);
+      }),
+      dumpTrigger: MODEL_SLOTS.map(
+        (modelSlot) => dumpBySlot(modelSlot)?.archiveTrigger ?? "none",
+      ),
+      pdbPhase: MODEL_SLOTS.map((modelSlot) => {
+        return this.symbolProjection(session, modelSlot)?.servingState ?? "absent";
+      }),
+      pdbUse: MODEL_SLOTS.map((modelSlot) => {
+        const lastUsedAt = this.symbolProjection(session, modelSlot)?.lastUsedAt;
+        return lastUsedAt === null || lastUsedAt === undefined ? 0n : daysFromEpoch(lastUsedAt);
+      }),
+      pdbTrigger: MODEL_SLOTS.map((modelSlot) => {
+        return this.symbolProjection(session, modelSlot)?.archiveTrigger ?? "none";
+      }),
+      symbolRefs: this.observedSymbolRefs(session, dumpBySlot),
     };
     assertNoPromiseLike(observation);
     return observation;
@@ -619,6 +791,123 @@ export class MbtHarness {
     this.session = undefined;
     this.probe.sessionCloses += 1;
   }
+
+  private openSession(
+    clock: DeterministicClock,
+    retention: RetentionSettings,
+    countSession: boolean,
+  ): void {
+    const vault = this.options.vaultFactory?.() ?? new MemoryVault();
+    const inspector = this.options.productionInspection === true
+      ? new ProductionInspector(vault)
+      : new ScriptedInspector();
+    const engine = createDumpLedgerEngine({
+      databasePath: ":memory:",
+      vault,
+      inspection: inspector,
+      grantSecretKey: new Uint8Array(32).fill(0x44),
+      clock,
+      entropy: new DeterministicEntropy([
+        "dump-ledger-mbt-secret-token-1",
+        "dump-ledger-mbt-secret-token-2",
+      ]),
+      ids: new DeterministicIds(),
+      retention,
+    });
+    if (countSession) this.probe.sessionCreates += 1;
+
+    try {
+      const customerOne = requireResult(this.executeOn(engine, {
+        type: "CreateCustomer",
+        displayName: "Model customer 1",
+      }).customerId, "customerId");
+      const caseOne = requireResult(this.executeOn(engine, {
+        type: "CreateCase",
+        customerId: customerOne,
+        title: "Model case 1",
+      }).caseId, "caseId");
+      const customerTwo = requireResult(this.executeOn(engine, {
+        type: "CreateCustomer",
+        displayName: "Model customer 2",
+      }).customerId, "customerId");
+      const caseTwo = requireResult(this.executeOn(engine, {
+        type: "CreateCase",
+        customerId: customerTwo,
+        title: "Model case 2",
+      }).caseId, "caseId");
+
+      this.session = {
+        engine,
+        vault,
+        inspector,
+        clock,
+        cases: [caseOne, caseTwo],
+        grants: new Map(),
+        symbols: new Map(),
+        dumps: new Map(),
+        dumpSha256: new Map(),
+      };
+    } catch (error) {
+      engine.close();
+      if (countSession) this.probe.sessionCloses += 1;
+      throw error;
+    }
+  }
+
+  private rebuildRetention(dumpMode: LruMode, pdbMode: LruMode): void {
+    const session = this.requireSession();
+    if (session.dumps.size > 0 || session.symbols.size > 0) {
+      throw new Error("LRU mode can change only on a fresh ledger");
+    }
+    const clock = session.clock;
+    session.engine.close();
+    this.session = undefined;
+    this.openSession(clock, mbtRetention(dumpMode, pdbMode), false);
+  }
+
+  private requireSymbol(symbolValue: bigint): SymbolArtifactId {
+    const symbolSlot = slot(symbolValue, "symbol");
+    const symbol = this.requireSession().symbols.get(symbolSlot);
+    if (symbol === undefined) {
+      throw new Error(`symbol slot ${symbolSlot} is not registered`);
+    }
+    return symbol.artifactId as SymbolArtifactId;
+  }
+
+  private symbolProjection(session: Session, symbolSlot: bigint) {
+    const mapped = session.symbols.get(symbolSlot);
+    if (mapped === undefined) return undefined;
+    const found = session.engine.listSymbolArtifacts().find(
+      (candidate) => candidate.artifactId === mapped.artifactId,
+    );
+    if (found === undefined) {
+      throw new Error(`mapped symbol slot ${symbolSlot} is missing from the ledger`);
+    }
+    return found;
+  }
+
+  private observedSymbolRefs(
+    session: Session,
+    dumpBySlot: (dump: bigint) => { inspectionFacts: Readonly<Record<string, unknown>> | null } | undefined,
+  ): bigint[] {
+    const refs: bigint[] = [];
+    for (const dumpSlot of MODEL_SLOTS) {
+      const facts = dumpBySlot(dumpSlot)?.inspectionFacts;
+      const modules = facts?.["modules"];
+      if (!Array.isArray(modules)) continue;
+      for (const symbolSlot of MODEL_SLOTS) {
+        const identity = symbolIdentity(symbolSlot);
+        const hit = modules.some((entry) => {
+          if (typeof entry !== "object" || entry === null) return false;
+          const record = entry as Record<string, unknown>;
+          return record["debugFile"] === identity.debugFile &&
+            record["debugId"] === identity.debugId;
+        });
+        if (hit) refs.push(10n * dumpSlot + symbolSlot);
+      }
+    }
+    return refs.sort((left, right) => Number(left - right));
+  }
 }
 
 /** The sole handwritten implementation of the compiler-generated port. */
@@ -635,7 +924,61 @@ export class DumpLedgerMbtPort implements DumpLedgerPort {
     this.call("Initialize", () => this.harness.initialize());
   }
   acceptDump(input: AcceptDumpInput): void {
-    this.call("AcceptDump", () => this.harness.acceptDump(input.dump, input.kind));
+    this.call("AcceptDump", () => this.harness.acceptDump(input.dump, input.kind, input.symbol));
+  }
+  beginDeadline(input: BeginDeadlineInput): void {
+    this.call("BeginDeadline", () => this.harness.beginDeadline(input.dump));
+  }
+  beginLruDump(input: BeginLruDumpInput): void {
+    this.call("BeginLruDump", () => this.harness.beginLruDump(input.dump));
+  }
+  beginLruPdb(input: BeginLruPdbInput): void {
+    this.call("BeginLruPdb", () => this.harness.beginLruPdb(input.dump));
+  }
+  cancelPdb(input: CancelPdbInput): void {
+    this.call("CancelPdb", () => this.harness.cancelPdb(input.dump));
+  }
+  explicitPdb(input: ExplicitPdbInput): void {
+    this.call("ExplicitPdb", () => this.harness.explicitPdb(input.dump));
+  }
+  finishArchive(input: FinishArchiveInput): void {
+    this.call("FinishArchive", () => this.harness.finishArchive(input.dump));
+  }
+  finishExplicitPdb(input: FinishExplicitPdbInput): void {
+    this.call("FinishExplicitPdb", () => this.harness.finishExplicitPdb(input.dump));
+  }
+  finishLruPdb(input: FinishLruPdbInput): void {
+    this.call("FinishLruPdb", () => this.harness.finishLruPdb(input.dump));
+  }
+  restoreDump(input: RestoreDumpInput): void {
+    this.call("RestoreDump", () => this.harness.restoreDump(input.dump));
+  }
+  restorePdb(input: RestorePdbInput): void {
+    this.call("RestorePdb", () => this.harness.restorePdb(input.dump));
+  }
+  setDeadline(input: SetDeadlineInput): void {
+    this.call("SetDeadline", () => this.harness.setDeadline(input.dump, input.time));
+  }
+  setDumpMode(input: SetDumpModeInput): void {
+    this.call("SetDumpMode", () => this.harness.setDumpMode(input.mode));
+  }
+  setPdbMode(input: SetPdbModeInput): void {
+    this.call("SetPdbMode", () => this.harness.setPdbMode(input.mode));
+  }
+  setRelease(input: SetReleaseInput): void {
+    this.call("SetRelease", () => this.harness.setRelease(input.dump));
+  }
+  setWork(input: SetWorkInput): void {
+    this.call("SetWork", () => this.harness.setWork(input.dump));
+  }
+  tick(input: TickInput): void {
+    this.call("Tick", () => this.harness.tick(input.time));
+  }
+  touchDump(input: TouchDumpInput): void {
+    this.call("TouchDump", () => this.harness.touchDump(input.dump));
+  }
+  touchPdb(input: TouchPdbInput): void {
+    this.call("TouchPdb", () => this.harness.touchPdb(input.dump));
   }
   beginPurge(input: BeginPurgeInput): void {
     this.call("BeginPurge", () => this.harness.beginPurge(input.dump));
@@ -782,21 +1125,95 @@ type WaitForCustomerReturnsVoid = Assert<
   IsExactly<ReturnType<DumpLedgerMbtPort["waitForCustomer"]>, void>
 >;
 
+
+type BeginDeadlineReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["beginDeadline"]>, void>
+>;
+type BeginLruDumpReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["beginLruDump"]>, void>
+>;
+type BeginLruPdbReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["beginLruPdb"]>, void>
+>;
+type CancelPdbReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["cancelPdb"]>, void>
+>;
+type ExplicitPdbReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["explicitPdb"]>, void>
+>;
+type FinishArchiveReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["finishArchive"]>, void>
+>;
+type FinishExplicitPdbReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["finishExplicitPdb"]>, void>
+>;
+type FinishLruPdbReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["finishLruPdb"]>, void>
+>;
+type RestoreDumpReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["restoreDump"]>, void>
+>;
+type RestorePdbReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["restorePdb"]>, void>
+>;
+type SetDeadlineReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["setDeadline"]>, void>
+>;
+type SetDumpModeReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["setDumpMode"]>, void>
+>;
+type SetPdbModeReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["setPdbMode"]>, void>
+>;
+type SetReleaseReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["setRelease"]>, void>
+>;
+type SetWorkReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["setWork"]>, void>
+>;
+type TickReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["tick"]>, void>
+>;
+type TouchDumpReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["touchDump"]>, void>
+>;
+type TouchPdbReturnsVoid = Assert<
+  IsExactly<ReturnType<DumpLedgerMbtPort["touchPdb"]>, void>
+>;
+
 type ConcreteVoidAssertions =
   | InitializeReturnsVoid
   | AcceptDumpReturnsVoid
+  | BeginDeadlineReturnsVoid
+  | BeginLruDumpReturnsVoid
+  | BeginLruPdbReturnsVoid
   | BeginPurgeReturnsVoid
   | BeginUploadReturnsVoid
+  | CancelPdbReturnsVoid
   | ExpireTokenReturnsVoid
+  | ExplicitPdbReturnsVoid
   | FailUploadReturnsVoid
+  | FinishArchiveReturnsVoid
+  | FinishExplicitPdbReturnsVoid
+  | FinishLruPdbReturnsVoid
   | FinishPurgeReturnsVoid
   | IssueTokenReturnsVoid
   | MarkQuarantinedReturnsVoid
   | PromoteObjectReturnsVoid
   | RecordAnalysisReturnsVoid
   | RejectDumpReturnsVoid
+  | RestoreDumpReturnsVoid
+  | RestorePdbReturnsVoid
   | RevokeTokenReturnsVoid
   | SealUploadReturnsVoid
+  | SetDeadlineReturnsVoid
+  | SetDumpModeReturnsVoid
+  | SetPdbModeReturnsVoid
+  | SetReleaseReturnsVoid
+  | SetWorkReturnsVoid
+  | TickReturnsVoid
+  | TouchDumpReturnsVoid
+  | TouchPdbReturnsVoid
   | CloseCaseReturnsVoid
   | ResolveCaseReturnsVoid
   | ResumeInvestigationReturnsVoid

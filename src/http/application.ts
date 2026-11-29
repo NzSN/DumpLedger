@@ -76,7 +76,7 @@ export interface WebhookApplicationPort {
   webhookDeliveries(webhookId: string): WebhookDeliveriesResponse | undefined;
 }
 
-function readerStream(reader: VaultReader): Readable {
+function readerStream(reader: VaultReader, onClose?: () => void): Readable {
   return Readable.from((async function* () {
     let position = 0n;
     try {
@@ -90,6 +90,7 @@ function readerStream(reader: VaultReader): Readable {
       }
     } finally {
       reader.close();
+      onClose?.();
     }
   })());
 }
@@ -179,7 +180,7 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
 
   listSymbols() {
     return {
-      symbols: this.engine.listSymbolArtifacts().map((artifact) => ({
+      symbols: this.engine.listSymbolArtifacts().filter((artifact) => artifact.servingState === "live").map((artifact) => ({
         artifactId: artifact.artifactId,
         kind: artifact.kind,
         debugFile: artifact.debugFile,
@@ -192,6 +193,9 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
         ...(artifact.version === null ? {} : { version: artifact.version }),
         ...(artifact.arch === null ? {} : { arch: artifact.arch }),
         ingestedAt: artifact.createdAt,
+        servingState: artifact.servingState,
+        lastUsedAt: artifact.lastUsedAt,
+        lastUsedReason: artifact.lastUsedReason,
       })),
     };
   }
@@ -256,17 +260,39 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   purgeSymbol(artifactIdText: string) {
     let artifactId;
     try { artifactId = parseSymbolArtifactId(artifactIdText); } catch { return { ok: false as const, code: "not_found" }; }
-    const receipt = this.executeCommand({ type: "PurgeSymbol", artifactId });
+    const existing = this.engine.findSymbolArtifactById(artifactId);
+    if (existing === undefined) return { ok: false as const, code: "not_found" };
+    if (existing.servingState === "archived") return { ok: true as const, status: 204 as const };
+    const begun = this.executeCommand({ type: "BeginSymbolArchive", artifactId, trigger: "operator", overrideWarmRefs: true });
+    if (!begun.ok) return { ok: false as const, code: begun.error.code };
+    const finished = this.executeCommand({ type: "FinishSymbolArchive", artifactId });
+    if (!finished.ok) return { ok: false as const, code: finished.error.code, status: 202 as const };
+    const current = this.engine.findSymbolArtifactById(artifactId);
+    if (current?.servingState === "archiving") return { ok: true as const, status: 202 as const };
+    return { ok: true as const, status: 204 as const };
+  }
+
+  restoreSymbol(artifactIdText: string) {
+    let artifactId;
+    try { artifactId = parseSymbolArtifactId(artifactIdText); } catch { return { ok: false as const, code: "not_found" }; }
+    const receipt = this.executeCommand({ type: "RestoreSymbol", artifactId, trigger: "operator" });
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 
   openSymbolArtifact(name: string, id: string) {
     if (this.symbolVault === undefined) return undefined;
     const artifact = this.engine.findSymbolArtifactByStorePath(name, id);
-    if (artifact === undefined) return undefined;
-    const reader = this.symbolVault.openSymbol(artifact.artifactId);
-    if (reader === undefined) return undefined;
-    return { byteSize: reader.size, stream: readerStream(reader) };
+    if (artifact === undefined || artifact.servingState !== "live") return undefined;
+    const release = this.engine.acquireReader(artifact.artifactId);
+    try {
+      const reader = this.symbolVault.openSymbol(artifact.artifactId);
+      if (reader === undefined) { release(); return undefined; }
+      this.engine.touchLiveSymbolOpen(artifact.artifactId);
+      return { byteSize: reader.size, stream: readerStream(reader, release) };
+    } catch {
+      release();
+      return undefined;
+    }
   }
 
   revokeGrant(grantIdText: string) {
@@ -276,10 +302,26 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 
-  setRetention(dumpIdText: string, purgeAt: string) {
+  setRetention(dumpIdText: string, purgeAt: string | null) {
     let dumpId;
     try { dumpId = parseDumpId(dumpIdText); } catch { return { ok: false as const, code: "not_found" }; }
     const receipt = this.executeCommand({ type: "SetRetention", dumpId, purgeAt });
+    return receipt.ok ? { ok: true as const, purgeAt: receipt.purgeAt ?? null } : { ok: false as const, code: receipt.error.code };
+  }
+
+  setDumpDisposition(dumpIdText: string, disposition: "work_needed" | "released") {
+    let dumpId;
+    try { dumpId = parseDumpId(dumpIdText); } catch { return { ok: false as const, code: "not_found" }; }
+    const receipt = this.executeCommand({ type: "SetDumpDisposition", dumpId, disposition });
+    if (!receipt.ok) return { ok: false as const, code: receipt.error.code };
+    const dump = receipt.dump ?? this.engine.snapshot().dumps.find(item => item.dumpId === dumpId);
+    return { ok: true as const, disposition, purgeAt: dump?.purgeAt ?? null };
+  }
+
+  restoreDump(dumpIdText: string) {
+    let dumpId;
+    try { dumpId = parseDumpId(dumpIdText); } catch { return { ok: false as const, code: "not_found" }; }
+    const receipt = this.executeCommand({ type: "RestoreDump", dumpId });
     return receipt.ok ? { ok: true as const } : { ok: false as const, code: receipt.error.code };
   }
 
@@ -308,24 +350,72 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
   openDownload(dumpIdText: string) {
     let dumpId;
     try { dumpId = parseDumpId(dumpIdText); } catch { return undefined; }
-    const authorized = this.executeCommand({ type: "AuthorizeDownload", dumpId });
-    if (!authorized.ok || authorized.dump === undefined) return undefined;
-    const dump = authorized.dump;
-    if (dump.phase !== "available" || !dump.downloadable || dump.byteSize === null) return undefined;
+    const release = this.engine.acquireReader(dumpId);
     try {
+      const authorized = this.executeCommand({ type: "AuthorizeDownload", dumpId });
+      if (!authorized.ok || authorized.dump === undefined) { release(); return undefined; }
+      const dump = authorized.dump;
+      if (dump.phase !== "available" || !dump.downloadable || dump.byteSize === null) { release(); return undefined; }
       const reader = this.vault.openImmutable(dumpId);
       if (reader.size !== dump.byteSize) {
         reader.close();
+        release();
         return undefined;
       }
-      return { phase: dump.phase, byteSize: dump.byteSize, bytes: readerStream(reader) };
+      this.engine.touchLiveDumpOpen(dumpId);
+      return { phase: dump.phase, byteSize: dump.byteSize, bytes: readerStream(reader, release) };
     } catch {
+      release();
       return undefined;
     }
   }
 
   operations() {
-    return { integrityErrors: this.engine.integrityCheck().filter(result => result !== "ok") };
+    const alarms = this.engine.listOpenRetentionAlarms();
+    const preview = this.engine.retentionPreview();
+    const settings = this.engine.retentionSettings();
+    const pass = this.engine.loadRetentionPass();
+    const archivedDumps = this.engine.listArchivedDumps().map(dump => ({
+      dumpId: dump.dumpId,
+      phase: dump.phase,
+      lastUsedAt: dump.lastUsedAt,
+      lastUsedReason: dump.lastUsedReason,
+      purgeAt: dump.purgeAt,
+      reportCount: this.engine.countAnalyses(dump.dumpId),
+    }));
+    const archivedSymbols = this.engine.listArchivedSymbols().map(artifact => ({
+      artifactId: artifact.artifactId,
+      kind: artifact.kind,
+      debugFile: artifact.debugFile,
+      debugId: artifact.debugId,
+      servingState: artifact.servingState,
+      lastUsedAt: artifact.lastUsedAt,
+      identityOccupant: artifact.kind === "pdb" && artifact.debugFile !== null && artifact.debugId !== null
+        ? this.engine.liveIdentityOccupant(artifact.debugFile, artifact.debugId, artifact.artifactId)?.artifactId ?? null
+        : null,
+    }));
+    return {
+      integrityErrors: [
+        ...this.engine.integrityCheck().filter(result => result !== "ok"),
+        ...alarms.map(alarm => `${alarm.kind}: ${alarm.objectId}: ${alarm.detail}`),
+      ],
+      retention: {
+        settings,
+        lastPassAt: pass?.occurredAt ?? null,
+        dumpCandidates: preview.dumpCandidates,
+        pdbCandidates: preview.pdbCandidates,
+        oldestDumpId: preview.oldestDumpId ?? null,
+        oldestPdbId: preview.oldestPdbId ?? null,
+        blockedWorkNeeded: preview.workNeeded,
+        blockedByDeadline: preview.deadline,
+        blockedIntake: preview.intake,
+        blockedWarmRefs: preview.warmRefs,
+        blockedColdRefsOnly: preview.coldRefsOnly,
+        incompleteLinkage: preview.incompleteLinkage,
+        archivedDumps,
+        archivedSymbols,
+      },
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -671,6 +761,13 @@ export class EngineHttpApplication implements HttpApplicationPort, WebhookApplic
       availableAt: dump.availableAt,
       purgeAt: dump.purgeAt,
       purgedAt: dump.purgedAt,
+      lastUsedAt: dump.lastUsedAt,
+      lastUsedReason: dump.lastUsedReason,
+      disposition: dump.disposition,
+      archiveTrigger: dump.archiveTrigger,
+      archivedAt: dump.archivedAt,
+      lruEligibleAt: dump.lastUsedAt === null ? null : new Date(Date.parse(dump.lastUsedAt) + this.engine.retentionSettings().dumpWindowDays * 86_400 * 1_000).toISOString(),
+      reportCount: this.engine.countAnalyses(dump.dumpId),
       inspectionError: dump.inspectionError === null ? null : dump.inspectionError.slice(0, 2000),
       symbolCoverage: symbolCoverageFor(dump.inspectionFacts, projection.symbols),
       activity,

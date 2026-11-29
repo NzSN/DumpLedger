@@ -111,6 +111,7 @@ const traceCases: readonly TraceCase[] = [
     destination: "01-accepted-partial-delete.itf.json",
     witnessModule: "AcceptedPartial",
     lengthBound: 8,
+    nextPredicate: "WitnessNext",
     terminalDescription: "FinishPurge with dump slot 1 deleted after partial acceptance",
     terminalMatches: deletedDump("partial"),
   },
@@ -118,6 +119,7 @@ const traceCases: readonly TraceCase[] = [
     destination: "02-accepted-full-declared-delete.itf.json",
     witnessModule: "AcceptedFullDeclared",
     lengthBound: 8,
+    nextPredicate: "WitnessNext",
     terminalDescription: "FinishPurge with dump slot 1 deleted after full-memory-declared acceptance",
     terminalMatches: deletedDump("full-memory-declared"),
   },
@@ -125,6 +127,7 @@ const traceCases: readonly TraceCase[] = [
     destination: "03-accepted-unknown-delete.itf.json",
     witnessModule: "AcceptedUnknown",
     lengthBound: 8,
+    nextPredicate: "WitnessNext",
     terminalDescription: "FinishPurge with dump slot 1 deleted after unknown acceptance",
     terminalMatches: deletedDump("unknown"),
   },
@@ -132,6 +135,7 @@ const traceCases: readonly TraceCase[] = [
     destination: "04-invalid-rejected-delete.itf.json",
     witnessModule: "InvalidRejected",
     lengthBound: 8,
+    nextPredicate: "WitnessNext",
     terminalDescription: "FinishPurge with structurally invalid dump slot 1 deleted",
     terminalMatches: (state) =>
       state["action_taken"] === "FinishPurge" &&
@@ -145,6 +149,7 @@ const traceCases: readonly TraceCase[] = [
     destination: "05-transfer-failed-delete.itf.json",
     witnessModule: "TransferFailed",
     lengthBound: 5,
+    nextPredicate: "WitnessNext",
     terminalDescription: "FinishPurge with transfer-failed dump slot 1 deleted",
     terminalMatches: (state) =>
       state["action_taken"] === "FinishPurge" &&
@@ -170,6 +175,7 @@ const traceCases: readonly TraceCase[] = [
     destination: "08-batch-two-dumps-one-grant.itf.json",
     witnessModule: "BatchTwoDumpsOneGrant",
     lengthBound: 4,
+    nextPredicate: "WitnessNext",
     terminalDescription: "two dumps begun under one two-slot grant, which is then consumed",
     // Either dump slot may be the one begun last, so match the state, not the step.
     terminalMatches: (state) =>
@@ -220,6 +226,121 @@ const traceCases: readonly TraceCase[] = [
       sequenceSlot(state, "validation", 1) === "valid" &&
       sequenceSlot(state, "coverage", 1) === "partial" &&
       setSize(state["analysisRecorded"]) === 0,
+  },
+  {
+    destination: "11-lru-dump-archive-restore.itf.json",
+    witnessModule: "LruDumpArchiveRestore",
+    lengthBound: 14,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "RestoreDump after enforce LRU archive in place",
+    requiredTraceActions: ["SetDumpMode", "SetRelease", "Tick", "BeginLruDump", "FinishArchive", "RestoreDump"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "RestoreDump" &&
+      sequenceSlot(state, "dumpPhase", 1) === "available" &&
+      sequenceSlot(state, "dumpDisp", 1) === "work_needed" &&
+      sequenceSlot(state, "blobState", 1) === "vault",
+  },
+  {
+    destination: "12-lru-deadline-off.itf.json",
+    witnessModule: "LruDeadlineOff",
+    lengthBound: 13,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "FinishArchive after due purge_at in off mode, deadline not postponed by TouchDump",
+    requiredTraceActions: ["SetDeadline", "TouchDump", "BeginDeadline", "FinishArchive"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "FinishArchive" &&
+      sequenceSlot(state, "dumpPhase", 1) === "archived" &&
+      sequenceSlot(state, "dumpTrigger", 1) === "deadline" &&
+      sequenceSlot(state, "dumpMode", 1) === undefined &&
+      state["dumpMode"] === "off",
+  },
+  {
+    destination: "13-lru-pdb-explicit-restore.itf.json",
+    witnessModule: "LruPdbExplicitRestore",
+    lengthBound: 6,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "RestorePdb after operator explicit archive",
+    requiredTraceActions: ["TouchPdb", "ExplicitPdb", "FinishExplicitPdb", "RestorePdb"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "RestorePdb" &&
+      sequenceSlot(state, "pdbPhase", 1) === "live",
+  },
+  {
+    destination: "14-lru-pdb-auto-finish.itf.json",
+    witnessModule: "LruPdbAutoFinish",
+    lengthBound: 9,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "FinishLruPdb after enforce automatic PDB archive",
+    requiredTraceActions: ["SetPdbMode", "BeginLruPdb", "FinishLruPdb"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "FinishLruPdb" &&
+      sequenceSlot(state, "pdbPhase", 1) === "archived" &&
+      sequenceSlot(state, "pdbTrigger", 1) === "lru",
+  },
+  {
+    destination: "15-lru-pdb-cancel.itf.json",
+    witnessModule: "LruPdbCancel",
+    lengthBound: 20,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "CancelPdb after a new warm reference appears mid-archive",
+    requiredTraceActions: ["BeginLruPdb", "CancelPdb"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "CancelPdb" &&
+      sequenceSlot(state, "pdbPhase", 1) === "live" &&
+      sequenceSlot(state, "dumpPhase", 2) === "available",
+  },
+  {
+    destination: "16-lru-set-work-blocks.itf.json",
+    witnessModule: "LruSetWorkBlocks",
+    lengthBound: 12,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "SetWork blocks automatic dump archive of a cold dump",
+    requiredTraceActions: ["SetRelease", "SetWork"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "Tick" &&
+      isEncodedInt(state["clock"], "2") &&
+      sequenceSlot(state, "dumpDisp", 1) === "work_needed" &&
+      sequenceSlot(state, "dumpPhase", 1) === "available",
+  },
+  {
+    destination: "17-lru-ingest-restores.itf.json",
+    witnessModule: "LruIngestRestores",
+    lengthBound: 6,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "IngestSymbol of an archived identity restores in place with no twin",
+    requiredTraceActions: ["ExplicitPdb", "FinishExplicitPdb", "IngestSymbol"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "IngestSymbol" &&
+      sequenceSlot(state, "pdbPhase", 1) === "live" &&
+      sequenceSlot(state, "pdbPhase", 2) === "absent" &&
+      isEncodedInt(state["clock"], "1") &&
+      isEncodedInt(sequenceSlot(state, "pdbUse", 1), "1"),
+  },
+  {
+    destination: "18-lru-reuse-on-dump-restore.itf.json",
+    witnessModule: "LruReuseOnDumpRestore",
+    lengthBound: 20,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "RestoreDump reuses a referenced archived PDB",
+    requiredTraceActions: ["SetPdbMode", "BeginLruPdb", "FinishLruPdb", "RestoreDump"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "RestoreDump" &&
+      sequenceSlot(state, "dumpPhase", 1) === "available" &&
+      sequenceSlot(state, "pdbPhase", 1) === "live" &&
+      sequenceSlot(state, "dumpDisp", 1) === "work_needed",
+  },
+  {
+    destination: "19-lru-preview-purity.itf.json",
+    witnessModule: "LruPreviewPurity",
+    lengthBound: 12,
+    nextPredicate: "WitnessNext",
+    terminalDescription: "preview mode leaves a released cold dump available",
+    requiredTraceActions: ["SetDumpMode", "SetRelease", "Tick"],
+    terminalMatches: (state) =>
+      state["action_taken"] === "Tick" &&
+      isEncodedInt(state["clock"], "2") &&
+      state["dumpMode"] === "preview" &&
+      sequenceSlot(state, "dumpPhase", 1) === "available",
   },
 ];
 

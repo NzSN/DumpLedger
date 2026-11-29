@@ -18,7 +18,7 @@ WitnessNext ==
   \/ /\ action_taken = "PromoteObject"
      /\ MarkQuarantined(1)
   \/ /\ action_taken = "MarkQuarantined"
-     /\ AcceptDump(1, "partial")
+     /\ AcceptDump(1, "partial", 0)
   \/ /\ action_taken = "AcceptDump"
      /\ RecordAnalysis(1)
   \/ /\ action_taken = "RecordAnalysis"

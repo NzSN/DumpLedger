@@ -280,7 +280,7 @@ publishes a dump without a vault object and validation evidence.
 - Request bodies use Node stream backpressure and are never collected into one
   file-sized application buffer.
 - Upload byte limits are checked before and during receipt.
-- A bounded periodic job processes explicitly assigned `purge_at` values;
+- A bounded periodic job processes explicitly assigned `purge_at` deadlines by beginning in-place archive, and can also apply optional LRU windows (see [LRU retention](lru-retention/lru-retention-proposal.md));
   policy does not yet assign coverage-specific defaults automatically.
 - SQLite write transactions contain metadata only and never wait on network or
   filesystem streaming.

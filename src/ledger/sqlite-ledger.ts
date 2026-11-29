@@ -4,10 +4,12 @@ import BetterSqlite3 from "better-sqlite3";
 import { DumpLedgerError } from "../domain/errors.js";
 import { parseAnalysisId, parseAuditEventId, parseCaseId, parseCustomerId, parseDumpId, parseGrantId, parseSymbolArtifactId, type AnalysisId, type AuditEventId, type CaseId, type CustomerId, type DumpId, type GrantId, type SymbolArtifactId } from "../domain/ids.js";
 import { isCoverageKind, parseBlobState, parseCaseStatus, parseDumpPhase, parseSymbolArtifactKind, parseTokenState, parseValidationState, type CaseStatus, type CoverageKind, type DumpPhase, type SymbolArtifactKind, type SymbolIngestAuthChannel, type TokenState, type ValidationState } from "../domain/lifecycle.js";
+import { archiveRetryAt, maxTimestamp, parseArchiveTrigger, parseDumpDisposition, parseDumpLinkageStatus, parseLastUsedReason, parseSymbolServingState, type ArchiveTrigger, type DumpDisposition, type DumpLinkageStatus, type LastUsedReason, type RestoreTrigger } from "../domain/retention.js";
 import type { AnalysisOutcome } from "../engine/commands.js";
 import { isDebugSymbolArtifact, type AuditEventProjection, type DumpLedgerProjection, type DumpProjection, type GrantProjection, type StoredAnalysisReport, type StoredSymbolArtifact } from "../engine/projection.js";
 import { SqliteWebhookStorage } from "../webhooks/sqlite-storage.js";
 import type { WebhookStorage } from "../webhooks/storage.js";
+import { assessInspectionLinkage } from "./linkage.js";
 import { applyMigrations } from "./migrations.js";
 
 /** Mirrors the contract cap; kept local so the ledger imports no HTTP module. */
@@ -91,7 +93,7 @@ export interface ImportCustomerInsert { readonly customerId: CustomerId; readonl
 export interface ImportCaseInsert { readonly caseId: CaseId; readonly customerId: CustomerId; readonly title: string; readonly status: CaseStatus; readonly createdAt: string }
 export interface ImportGrantInsert { readonly grantId: GrantId; readonly caseId: CaseId; readonly secretDigest: string; readonly state: TokenState; readonly expiresAt: string; readonly maxBytes: bigint; readonly maxUploads: number; readonly uploadsUsed: number; readonly consumedByDumpId: DumpId | null; readonly createdAt: string }
 export interface ImportDumpStagedInsert { readonly dumpId: DumpId; readonly caseId: CaseId; readonly originalName: string; readonly byteSize: bigint; readonly sha256: string; readonly receivedAt: string; readonly purgeAt: string | null }
-export interface ImportDumpTombstoneInsert { readonly dumpId: DumpId; readonly caseId: CaseId; readonly phase: "rejected" | "deleted"; readonly originalName: string; readonly byteSize: bigint | null; readonly sha256: string | null; readonly validation: ValidationState; readonly coverage: CoverageKind | null; readonly inspectionError: string | null; readonly inspectionFacts: Readonly<Record<string, unknown>> | null; readonly receivedAt: string; readonly availableAt: string | null; readonly purgeAt: string | null; readonly purgedAt: string | null }
+export interface ImportDumpTombstoneInsert { readonly dumpId: DumpId; readonly caseId: CaseId; readonly phase: "rejected" | "deleted"; readonly originalName: string; readonly byteSize: bigint | null; readonly sha256: string | null; readonly validation: ValidationState; readonly coverage: CoverageKind | null; readonly inspectionError: string | null; readonly inspectionFacts: Readonly<Record<string, unknown>> | null; readonly receivedAt: string; readonly availableAt: string | null; readonly purgeAt: string | null; readonly purgedAt: string | null; readonly lastUsedAt?: string | null; readonly lastUsedReason?: string | null }
 export interface ImportAuditEventInsert { readonly eventId: AuditEventId; readonly occurredAt: string; readonly action: string; readonly customerId: CustomerId | null; readonly caseId: CaseId | null; readonly dumpId: DumpId | null; readonly detail: Readonly<Record<string, unknown>> }
 /** Insert shape of one immutable analysis report (docs/analyzer-integration-design.md,
  * "Analysis write-back"). The engine assigns `analysisId` and `createdAt`; the
@@ -115,6 +117,11 @@ type Row = Record<string, unknown>;
 function requiredString(row: Row, key: string): string { const value = row[key]; if (typeof value !== "string") throw new DumpLedgerError("integrity_failure", `invalid database ${key}`); return value; }
 function nullableString(row: Row, key: string): string | null { const value = row[key]; if (value === null) return null; if (typeof value !== "string") throw new DumpLedgerError("integrity_failure", `invalid database ${key}`); return value; }
 function nullableIsoTimestamp(row: Row, key: string): string | null { const value = nullableString(row, key); if (value !== null && (!Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value)) throw new DumpLedgerError("integrity_failure", `invalid database ${key}`); return value; }
+function nullableMember<T>(row: Row, key: string, parse: (value: unknown) => T): T | null {
+  const value = row[key];
+  if (value === null || value === undefined) return null;
+  try { return parse(value); } catch (error) { throw new DumpLedgerError("integrity_failure", `invalid database ${key}`, { cause: error }); }
+}
 function booleanInteger(row: Row, key: string): boolean { const value = row[key]; if (value === 0 || value === 0n) return false; if (value === 1 || value === 1n) return true; throw new DumpLedgerError("integrity_failure", `invalid database ${key}`); }
 function boundedInteger(row: Row, key: string, min: number, max: number): number {
   const value = row[key];
@@ -139,6 +146,11 @@ function dumpFromRow(row: Row): DumpProjection {
     inspectionFacts: inspectionFactsJson === null ? null : parseJsonObject(requiredString(row, "inspection_facts_json")),
     receivedAt: requiredString(row, "received_at"),
     availableAt: nullableIsoTimestamp(row, "available_at"), purgeAt: nullableIsoTimestamp(row, "purge_at"), purgedAt: nullableIsoTimestamp(row, "purged_at"),
+    lastUsedAt: nullableIsoTimestamp(row, "last_used_at"),
+    lastUsedReason: nullableMember(row, "last_used_reason", parseLastUsedReason),
+    disposition: nullableMember(row, "disposition", parseDumpDisposition),
+    archiveTrigger: nullableMember(row, "archive_trigger", parseArchiveTrigger),
+    archivedAt: nullableIsoTimestamp(row, "archived_at"),
   };
 }
 function grantFromRow(row: Row): GrantRecord {
@@ -240,6 +252,7 @@ function catalogWhere(filter: DumpCatalogFilter, after: DumpCatalogAfter | undef
   if (filter.caseId !== undefined) { clauses.push("d.case_id = @caseId"); parameters.caseId = filter.caseId; }
   if (filter.customerId !== undefined) { clauses.push("c.customer_id = @customerId"); parameters.customerId = filter.customerId; }
   if (filter.phase !== undefined) { clauses.push("d.phase = @phase"); parameters.phase = filter.phase; }
+  else { clauses.push("d.phase NOT IN ('archiving', 'archived')"); }
   if (filter.validation !== undefined) { clauses.push("d.validation = @validation"); parameters.validation = filter.validation; }
   if (filter.receivedAfter !== undefined) { clauses.push("d.received_at >= @receivedAfter"); parameters.receivedAfter = filter.receivedAfter; }
   if (filter.receivedBefore !== undefined) { clauses.push("d.received_at <= @receivedBefore"); parameters.receivedBefore = filter.receivedBefore; }
@@ -337,7 +350,7 @@ function moduleIdFor(file: string, id: string): string {
 
 /** Every symbol read joins the module row; the four identity columns are
  * nullable and exactly one pair applies to a stored artifact. */
-const SYMBOL_ARTIFACT_COLUMNS = "a.artifact_id, a.kind, a.byte_size, a.sha256, a.created_at, m.debug_file, m.debug_id, m.code_file, m.code_id, m.product, m.version, m.arch";
+const SYMBOL_ARTIFACT_COLUMNS = "a.artifact_id, a.kind, a.byte_size, a.sha256, a.created_at, a.last_used_at, a.last_used_reason, a.serving_state, a.archive_trigger, a.archived_at, m.debug_file, m.debug_id, m.code_file, m.code_id, m.product, m.version, m.arch";
 const SYMBOL_ARTIFACT_SELECT = `SELECT ${SYMBOL_ARTIFACT_COLUMNS} FROM symbol_artifacts a JOIN modules m ON m.module_id = a.module_id`;
 
 function symbolArtifactFromRow(row: Row): StoredSymbolArtifact {
@@ -349,6 +362,11 @@ function symbolArtifactFromRow(row: Row): StoredSymbolArtifact {
     byteSize: BigInt(requiredString(row, "byte_size")), sha256: requiredString(row, "sha256"),
     product: nullableString(row, "product"), version: nullableString(row, "version"), arch: nullableString(row, "arch"),
     createdAt: requiredString(row, "created_at"),
+    lastUsedAt: nullableIsoTimestamp(row, "last_used_at"),
+    lastUsedReason: nullableMember(row, "last_used_reason", parseLastUsedReason),
+    servingState: databaseValue("serving_state", parseSymbolServingState, row.serving_state ?? "live"),
+    archiveTrigger: nullableMember(row, "archive_trigger", parseArchiveTrigger),
+    archivedAt: nullableIsoTimestamp(row, "archived_at"),
   };
 }
 
@@ -442,8 +460,18 @@ export class SqliteLedger {
   failUpload(dumpId: DumpId, event: EventIdentity): void { this.transitionDump(dumpId, ["receiving"], event, "FailUpload", "phase = 'rejected', blob_state = 'none', validation = 'transfer-failed', downloadable = 0"); }
   recordPromoted(dumpId: DumpId, event: EventIdentity): void { this.transitionDump(dumpId, ["sealed"], event, "PromoteObject", "blob_state = 'vault'", {}, "blob_state = 'staging'"); }
   markQuarantined(dumpId: DumpId, event: EventIdentity): void { this.transitionDump(dumpId, ["sealed"], event, "MarkQuarantined", "phase = 'quarantined'", {}, "blob_state = 'vault' AND sha256 IS NOT NULL"); }
-  acceptDump(dumpId: DumpId, coverage: CoverageKind, facts: Readonly<Record<string, unknown>>, event: EventIdentity): void { this.transitionDump(dumpId, ["quarantined"], event, "AcceptDump", "phase = 'available', validation = 'valid', coverage = @coverage, downloadable = 1, inspection_error = NULL, inspection_facts_json = @facts, available_at = @availableAt", {coverage, facts: stringifyJson(facts), availableAt:event.occurredAt}, "blob_state = 'vault' AND sha256 IS NOT NULL"); }
-  rejectDump(dumpId: DumpId, reason: string, event: EventIdentity): void { this.transitionDump(dumpId, ["quarantined"], event, "RejectDump", "phase = 'rejected', validation = 'invalid', downloadable = 0, inspection_error = @reason", {reason}, "blob_state = 'vault'"); }
+  acceptDump(dumpId: DumpId, coverage: CoverageKind, facts: Readonly<Record<string, unknown>>, event: EventIdentity): void {
+    this.database.transaction(() => {
+      this.transitionDump(dumpId, ["quarantined"], event, "AcceptDump", "phase = 'available', validation = 'valid', coverage = @coverage, downloadable = 1, inspection_error = NULL, inspection_facts_json = @facts, available_at = @availableAt, last_used_at = @availableAt, last_used_reason = 'seed', disposition = 'work_needed'", {coverage, facts: stringifyJson(facts), availableAt:event.occurredAt}, "blob_state = 'vault' AND sha256 IS NOT NULL");
+      this.writeDumpLinkageFromFacts(dumpId, facts, event.occurredAt);
+    })();
+  }
+  rejectDump(dumpId: DumpId, reason: string, event: EventIdentity): void {
+    this.database.transaction(() => {
+      this.transitionDump(dumpId, ["quarantined"], event, "RejectDump", "phase = 'rejected', validation = 'invalid', downloadable = 0, inspection_error = @reason, last_used_at = @rejectedAt, last_used_reason = 'seed'", {reason, rejectedAt:event.occurredAt}, "blob_state = 'vault'");
+      this.upsertDumpLinkage(dumpId, "uncertain", "rejected dump inspection was unreadable or unverified", event.occurredAt);
+    })();
+  }
   beginPurge(dumpId: DumpId, event: EventIdentity): void { this.transitionDump(dumpId, ["available", "rejected"], event, "BeginPurge", "phase = 'deleting', downloadable = 0"); }
   finishPurge(dumpId: DumpId, event: EventIdentity): void {
     this.database.transaction(() => {
@@ -454,7 +482,7 @@ export class SqliteLedger {
       this.prepare("DELETE FROM dump_analyses WHERE dump_id = ?").run(dumpId);
     })();
   }
-  setRetention(dumpId: DumpId, purgeAt: string, event: EventIdentity): void {
+  setRetention(dumpId: DumpId, purgeAt: string | null, event: EventIdentity): void {
     this.database.transaction(() => {
       const dump = this.getDump(dumpId); if (dump === null) throw new DumpLedgerError("not_found", "dump was not found");
       if (this.prepare("UPDATE dumps SET purge_at = ? WHERE dump_id = ? AND phase IN ('available', 'rejected')").run(purgeAt, dumpId).changes !== 1) throw new DumpLedgerError("invalid_transition", `cannot SetRetention from phase ${dump.phase}`);
@@ -495,6 +523,8 @@ export class SqliteLedger {
         }
         this.prepare("INSERT INTO analysis_details(analysis_id, report_digest, report_json) VALUES (?, ?, ?)").run(existing.analysisId, detail.reportDigest, detail.reportJson);
         this.insertAudit(event, "AttachAnalysisDetail", this.customerForCase(dump.caseId), dump.caseId, insert.dumpId, { analysisId: existing.analysisId, reportDigest: detail.reportDigest });
+        this.touchDumpUse(insert.dumpId, event.occurredAt, "analysis");
+        this.forceDumpDisposition(insert.dumpId, "work_needed", event);
         return { report: existing, deduplicated: false };
       }
       this.prepare("INSERT INTO dump_analyses(analysis_id, dump_id, analyzer_name, analyzer_version, kind, input_sha256, outcome, summary, facts_json, duplicate_of, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -506,6 +536,8 @@ export class SqliteLedger {
       });
       const report = this.findAnalysisByIdentity(insert.dumpId, insert.analyzerName, insert.analyzerVersion, insert.kind, insert.inputSha256);
       if (report === null || report.analysisId !== insert.analysisId) throw new DumpLedgerError("integrity_failure", "recorded analysis report was not found after insert");
+      this.touchDumpUse(insert.dumpId, event.occurredAt, "analysis");
+      this.forceDumpDisposition(insert.dumpId, "work_needed", event);
       return { report, deduplicated: false };
     })();
   }
@@ -621,7 +653,7 @@ export class SqliteLedger {
       this.requireImportInProgress();
       if (!this.caseExists(record.caseId)) throw new DumpLedgerError("not_found", "import case was not found");
       if (this.dumpExists(record.dumpId)) throw new DumpLedgerError("invalid_input", "import dump already exists");
-      this.prepare("INSERT INTO dumps(dump_id, case_id, phase, blob_state, original_name, byte_size, sha256, validation, coverage, downloadable, inspection_error, inspection_facts_json, received_at, available_at, purge_at, purged_at) VALUES (?, ?, ?, 'none', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)").run(record.dumpId, record.caseId, record.phase, record.originalName, record.byteSize === null ? null : record.byteSize.toString(), record.sha256, record.validation, record.coverage, record.inspectionError, record.inspectionFacts === null ? null : stringifyJson(record.inspectionFacts), record.receivedAt, record.availableAt, record.purgeAt, record.purgedAt);
+      this.prepare("INSERT INTO dumps(dump_id, case_id, phase, blob_state, original_name, byte_size, sha256, validation, coverage, downloadable, inspection_error, inspection_facts_json, received_at, available_at, purge_at, purged_at, last_used_at, last_used_reason) VALUES (?, ?, ?, 'none', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)").run(record.dumpId, record.caseId, record.phase, record.originalName, record.byteSize === null ? null : record.byteSize.toString(), record.sha256, record.validation, record.coverage, record.inspectionError, record.inspectionFacts === null ? null : stringifyJson(record.inspectionFacts), record.receivedAt, record.availableAt, record.purgeAt, record.purgedAt, record.lastUsedAt ?? null, record.lastUsedReason ?? null);
       this.insertAudit(event, "ImportDumpStaged", this.customerForCase(record.caseId), record.caseId, record.dumpId, { exportedPhase: record.phase, disposition: "tombstone" });
     })();
   }
@@ -647,8 +679,8 @@ export class SqliteLedger {
         this.prepare("INSERT INTO modules(module_id, code_file, code_id, product, version, arch, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (code_file, code_id) DO NOTHING")
           .run(moduleId, insert.codeFile, insert.codeId, insert.product, insert.version, insert.arch, event.occurredAt);
       }
-      this.prepare("INSERT INTO symbol_artifacts(artifact_id, module_id, kind, byte_size, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(insert.artifactId, moduleId, insert.kind, insert.byteSize.toString(), insert.sha256, event.occurredAt);
+      this.prepare("INSERT INTO symbol_artifacts(artifact_id, module_id, kind, byte_size, sha256, created_at, last_used_at, last_used_reason, serving_state) VALUES (?, ?, ?, ?, ?, ?, ?, 'seed', 'live')")
+        .run(insert.artifactId, moduleId, insert.kind, insert.byteSize.toString(), insert.sha256, event.occurredAt, event.occurredAt);
       this.insertAudit(event, "IngestSymbol", null, null, null, insert.kind === "pdb"
         ? { artifactId: insert.artifactId, kind: insert.kind, debugFile: insert.debugFile, debugId: insert.debugId, deduplicated: false, ingestAuth: insert.ingestAuth }
         : { artifactId: insert.artifactId, kind: insert.kind, codeFile: insert.codeFile, codeId: insert.codeId, deduplicated: false, ingestAuth: insert.ingestAuth });
@@ -699,6 +731,359 @@ export class SqliteLedger {
         ? { artifactId, kind: artifact.kind, debugFile: artifact.debugFile, debugId: artifact.debugId }
         : { artifactId, kind: artifact.kind, codeFile: artifact.codeFile, codeId: artifact.codeId });
     })();
+  }
+
+
+  touchDumpUse(dumpId: DumpId, eventTime: string, reason: LastUsedReason): void {
+    const dump = this.getDump(dumpId);
+    if (dump === null) throw new DumpLedgerError("not_found", "dump was not found");
+    if (dump.lastUsedAt !== null && eventTime < dump.lastUsedAt) return;
+    const next = maxTimestamp(dump.lastUsedAt, eventTime);
+    if (this.prepare("UPDATE dumps SET last_used_at = ?, last_used_reason = ? WHERE dump_id = ?").run(next, reason, dumpId).changes !== 1) {
+      throw new DumpLedgerError("integrity_failure", "dump recency could not be updated");
+    }
+  }
+
+  touchSymbolUse(artifactId: SymbolArtifactId, eventTime: string, reason: LastUsedReason): void {
+    const artifact = this.findSymbolArtifactById(artifactId);
+    if (artifact === undefined) throw new DumpLedgerError("not_found", "symbol artifact was not found");
+    if (artifact.lastUsedAt !== null && eventTime < artifact.lastUsedAt) return;
+    const next = maxTimestamp(artifact.lastUsedAt, eventTime);
+    if (this.prepare("UPDATE symbol_artifacts SET last_used_at = ?, last_used_reason = ? WHERE artifact_id = ?").run(next, reason, artifactId).changes !== 1) {
+      throw new DumpLedgerError("integrity_failure", "symbol recency could not be updated");
+    }
+  }
+
+  /** Returns true when the disposition actually changed. */
+  forceDumpDisposition(dumpId: DumpId, disposition: DumpDisposition, event: EventIdentity, audit = false): boolean {
+    const dump = this.getDump(dumpId);
+    if (dump === null) throw new DumpLedgerError("not_found", "dump was not found");
+    if (dump.phase !== "available") throw new DumpLedgerError("invalid_transition", `cannot set disposition from phase ${dump.phase}`);
+    if (dump.disposition === disposition) return false;
+    if (this.prepare("UPDATE dumps SET disposition = ? WHERE dump_id = ? AND phase = 'available'").run(disposition, dumpId).changes !== 1) {
+      throw new DumpLedgerError("invalid_transition", `cannot set disposition from phase ${dump.phase}`);
+    }
+    if (audit) this.insertAudit(event, "SetDumpDisposition", this.customerForCase(dump.caseId), dump.caseId, dumpId, { disposition, previous: dump.disposition });
+    return true;
+  }
+
+  setDumpDisposition(dumpId: DumpId, disposition: DumpDisposition, event: EventIdentity): DumpProjection {
+    return this.database.transaction(() => {
+      const changed = this.forceDumpDisposition(dumpId, disposition, event, true);
+      if (changed && disposition === "released") this.touchDumpUse(dumpId, event.occurredAt, "release");
+      const dump = this.getDump(dumpId);
+      if (dump === null) throw new DumpLedgerError("integrity_failure", "dump was not found after disposition change");
+      return dump;
+    })();
+  }
+
+  writeDumpLinkageFromFacts(dumpId: DumpId, facts: Readonly<Record<string, unknown>> | null, occurredAt: string): readonly { debugFile: string; debugId: string; created: boolean }[] {
+    const assessment = assessInspectionLinkage(facts);
+    this.upsertDumpLinkage(dumpId, assessment.status, assessment.detail, occurredAt);
+    const created: { debugFile: string; debugId: string; created: boolean }[] = [];
+    for (const ref of assessment.refs) {
+      const result = this.prepare("INSERT INTO dump_pdb_refs(dump_id, debug_file, debug_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (debug_file, debug_id, dump_id) DO NOTHING").run(dumpId, ref.debugFile, ref.debugId, occurredAt);
+      created.push({ debugFile: ref.debugFile, debugId: ref.debugId, created: result.changes === 1 });
+    }
+    return created;
+  }
+
+  upsertDumpLinkage(dumpId: DumpId, status: DumpLinkageStatus, detail: string | null, occurredAt: string): void {
+    this.prepare("INSERT INTO dump_linkage(dump_id, status, detail, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (dump_id) DO UPDATE SET status = excluded.status, detail = excluded.detail, updated_at = excluded.updated_at").run(dumpId, status, detail, occurredAt);
+  }
+
+  dumpLinkageStatus(dumpId: DumpId): DumpLinkageStatus | null {
+    const row = this.prepare("SELECT status FROM dump_linkage WHERE dump_id = ?").get(dumpId) as Row | undefined;
+    return row === undefined ? null : databaseValue("linkage status", parseDumpLinkageStatus, row.status);
+  }
+
+  backfillUnsetLinkage(occurredAt: string): void {
+    const dumps = (this.prepare("SELECT dump_id, phase, blob_state, inspection_facts_json, inspection_error FROM dumps WHERE phase IN ('available','rejected','archiving','archived')").all() as Row[]);
+    for (const row of dumps) {
+      const dumpId = databaseValue("dump_id", parseDumpId, row.dump_id);
+      if (this.dumpLinkageStatus(dumpId) !== null) continue;
+      if (row.phase === "rejected" || nullableString(row, "inspection_error") !== null) {
+        this.upsertDumpLinkage(dumpId, "uncertain", "legacy or unreadable inspection", occurredAt);
+        continue;
+      }
+      const facts = row.inspection_facts_json === null ? null : parseJsonObject(requiredString(row, "inspection_facts_json"));
+      this.writeDumpLinkageFromFacts(dumpId, facts, occurredAt);
+    }
+  }
+
+  beginArchive(dumpId: DumpId, trigger: ArchiveTrigger, event: EventIdentity): DumpProjection {
+    return this.database.transaction(() => {
+      const dump = this.getDump(dumpId);
+      if (dump === null) throw new DumpLedgerError("not_found", "dump was not found");
+      if (dump.phase !== "available" && dump.phase !== "rejected") throw new DumpLedgerError("invalid_transition", `cannot BeginArchive from phase ${dump.phase}`);
+      if (this.prepare("UPDATE dumps SET phase = 'archiving', downloadable = 0, archive_trigger = ?, archive_retry_at = NULL WHERE dump_id = ? AND phase IN ('available','rejected')").run(trigger, dumpId).changes !== 1) {
+        throw new DumpLedgerError("invalid_transition", `cannot BeginArchive from phase ${dump.phase}`);
+      }
+      const reportCount = this.countAnalyses(dumpId);
+      this.insertAudit(event, "BeginArchive", this.customerForCase(dump.caseId), dump.caseId, dumpId, { trigger, reportCount, lastUsedAt: dump.lastUsedAt, lastUsedReason: dump.lastUsedReason });
+      const next = this.getDump(dumpId);
+      if (next === null) throw new DumpLedgerError("integrity_failure", "dump was not found after BeginArchive");
+      return next;
+    })();
+  }
+
+  finishArchive(dumpId: DumpId, event: EventIdentity, receiptId: string): DumpProjection {
+    return this.database.transaction(() => {
+      const dump = this.getDump(dumpId);
+      if (dump === null) throw new DumpLedgerError("not_found", "dump was not found");
+      if (dump.phase !== "archiving") throw new DumpLedgerError("invalid_transition", `cannot FinishArchive from phase ${dump.phase}`);
+      const reportCount = this.countAnalyses(dumpId);
+      if (this.prepare("UPDATE dumps SET phase = 'archived', downloadable = 0, archived_at = ?, archive_retry_at = NULL WHERE dump_id = ? AND phase = 'archiving'").run(event.occurredAt, dumpId).changes !== 1) {
+        throw new DumpLedgerError("invalid_transition", "cannot FinishArchive from the current phase");
+      }
+      this.prepare("INSERT INTO archive_receipts(receipt_id, object_kind, object_id, completed_at, trigger, report_count, reference_count) VALUES (?, 'dump', ?, ?, ?, ?, NULL)").run(receiptId, dumpId, event.occurredAt, dump.archiveTrigger ?? "lru", reportCount);
+      this.insertAudit(event, "FinishArchive", this.customerForCase(dump.caseId), dump.caseId, dumpId, { trigger: dump.archiveTrigger, reportCount });
+      const next = this.getDump(dumpId);
+      if (next === null) throw new DumpLedgerError("integrity_failure", "dump was not found after FinishArchive");
+      return next;
+    })();
+  }
+
+  markArchiveRetry(dumpId: DumpId, now: string): void {
+    const row = this.prepare("SELECT archive_attempts FROM dumps WHERE dump_id = ?").get(dumpId) as Row | undefined;
+    if (row === undefined) throw new DumpLedgerError("not_found", "dump was not found");
+    const attempts = Number(row.archive_attempts ?? 0) + 1;
+    this.prepare("UPDATE dumps SET archive_attempts = ?, archive_retry_at = ? WHERE dump_id = ?").run(attempts, archiveRetryAt(now, attempts - 1), dumpId);
+  }
+
+  restoreDump(dumpId: DumpId, event: EventIdentity): DumpProjection {
+    return this.database.transaction(() => {
+      const dump = this.getDump(dumpId);
+      if (dump === null) throw new DumpLedgerError("not_found", "dump was not found");
+      if (dump.phase !== "archived") throw new DumpLedgerError("invalid_transition", `cannot RestoreDump from phase ${dump.phase}`);
+      if (dump.blobState !== "vault") throw new DumpLedgerError("invalid_transition", "archived dump bytes are not present");
+      const reportCount = this.countAnalyses(dumpId);
+      if (this.prepare("UPDATE dumps SET phase = 'available', downloadable = 1, disposition = 'work_needed', archive_trigger = NULL, archive_retry_at = NULL, archive_attempts = 0, archived_at = NULL WHERE dump_id = ? AND phase = 'archived'").run(dumpId).changes !== 1) {
+        throw new DumpLedgerError("invalid_transition", "cannot RestoreDump from the current phase");
+      }
+      this.touchDumpUse(dumpId, event.occurredAt, "restore");
+      this.insertAudit(event, "RestoreDump", this.customerForCase(dump.caseId), dump.caseId, dumpId, { reportCount, purgeAt: dump.purgeAt });
+      const next = this.getDump(dumpId);
+      if (next === null) throw new DumpLedgerError("integrity_failure", "dump was not found after RestoreDump");
+      return next;
+    })();
+  }
+
+  beginSymbolArchive(artifactId: SymbolArtifactId, trigger: ArchiveTrigger, event: EventIdentity, referenceCount: number): StoredSymbolArtifact {
+    return this.database.transaction(() => {
+      const artifact = this.findSymbolArtifactById(artifactId);
+      if (artifact === undefined) throw new DumpLedgerError("not_found", "symbol artifact was not found");
+      if (artifact.servingState === "archived") return artifact;
+      if (artifact.servingState !== "live") throw new DumpLedgerError("invalid_transition", `cannot BeginSymbolArchive from state ${artifact.servingState}`);
+      if (this.prepare("UPDATE symbol_artifacts SET serving_state = 'archiving', archive_trigger = ?, archive_retry_at = NULL WHERE artifact_id = ? AND serving_state = 'live'").run(trigger, artifactId).changes !== 1) {
+        throw new DumpLedgerError("invalid_transition", "cannot BeginSymbolArchive from the current state");
+      }
+      this.insertAudit(event, "BeginSymbolArchive", null, null, null, { artifactId, kind: artifact.kind, trigger, referenceCount, lastUsedAt: artifact.lastUsedAt, lastUsedReason: artifact.lastUsedReason });
+      const next = this.findSymbolArtifactById(artifactId);
+      if (next === undefined) throw new DumpLedgerError("integrity_failure", "symbol artifact was not found after BeginSymbolArchive");
+      return next;
+    })();
+  }
+
+  finishSymbolArchive(artifactId: SymbolArtifactId, event: EventIdentity, receiptId: string, referenceCount: number): StoredSymbolArtifact {
+    return this.database.transaction(() => {
+      const artifact = this.findSymbolArtifactById(artifactId);
+      if (artifact === undefined) throw new DumpLedgerError("not_found", "symbol artifact was not found");
+      if (artifact.servingState === "archived") return artifact;
+      if (artifact.servingState !== "archiving") throw new DumpLedgerError("invalid_transition", `cannot FinishSymbolArchive from state ${artifact.servingState}`);
+      if (this.prepare("UPDATE symbol_artifacts SET serving_state = 'archived', archived_at = ?, archive_retry_at = NULL WHERE artifact_id = ? AND serving_state = 'archiving'").run(event.occurredAt, artifactId).changes !== 1) {
+        throw new DumpLedgerError("invalid_transition", "cannot FinishSymbolArchive from the current state");
+      }
+      this.prepare("INSERT INTO archive_receipts(receipt_id, object_kind, object_id, completed_at, trigger, report_count, reference_count) VALUES (?, 'pdb', ?, ?, ?, NULL, ?)").run(receiptId, artifactId, event.occurredAt, artifact.archiveTrigger ?? "lru", referenceCount);
+      this.insertAudit(event, "FinishSymbolArchive", null, null, null, { artifactId, kind: artifact.kind, trigger: artifact.archiveTrigger, referenceCount });
+      const next = this.findSymbolArtifactById(artifactId);
+      if (next === undefined) throw new DumpLedgerError("integrity_failure", "symbol artifact was not found after FinishSymbolArchive");
+      return next;
+    })();
+  }
+
+  cancelSymbolArchive(artifactId: SymbolArtifactId, event: EventIdentity, reason: string): StoredSymbolArtifact {
+    return this.database.transaction(() => {
+      const artifact = this.findSymbolArtifactById(artifactId);
+      if (artifact === undefined) throw new DumpLedgerError("not_found", "symbol artifact was not found");
+      if (artifact.servingState !== "archiving") throw new DumpLedgerError("invalid_transition", `cannot CancelSymbolArchive from state ${artifact.servingState}`);
+      if (this.prepare("UPDATE symbol_artifacts SET serving_state = 'live', archive_trigger = NULL, archive_retry_at = NULL, archive_attempts = 0, archived_at = NULL WHERE artifact_id = ? AND serving_state = 'archiving'").run(artifactId).changes !== 1) {
+        throw new DumpLedgerError("invalid_transition", "cannot CancelSymbolArchive from the current state");
+      }
+      this.insertAudit(event, "CancelSymbolArchive", null, null, null, { artifactId, kind: artifact.kind, reason });
+      const next = this.findSymbolArtifactById(artifactId);
+      if (next === undefined) throw new DumpLedgerError("integrity_failure", "symbol artifact was not found after CancelSymbolArchive");
+      return next;
+    })();
+  }
+
+  markSymbolArchiveRetry(artifactId: SymbolArtifactId, now: string): void {
+    const row = this.prepare("SELECT archive_attempts FROM symbol_artifacts WHERE artifact_id = ?").get(artifactId) as Row | undefined;
+    if (row === undefined) throw new DumpLedgerError("not_found", "symbol artifact was not found");
+    const attempts = Number(row.archive_attempts ?? 0) + 1;
+    this.prepare("UPDATE symbol_artifacts SET archive_attempts = ?, archive_retry_at = ? WHERE artifact_id = ?").run(attempts, archiveRetryAt(now, attempts - 1), artifactId);
+  }
+
+  /**
+   * Restores an archived PDB in place. A live or archiving occupant of the same
+   * identity (a different artifact id) blocks the call.
+   */
+  restoreSymbol(artifactId: SymbolArtifactId, trigger: RestoreTrigger, event: EventIdentity): StoredSymbolArtifact {
+    return this.database.transaction(() => {
+      const artifact = this.findSymbolArtifactById(artifactId);
+      if (artifact === undefined) throw new DumpLedgerError("not_found", "symbol artifact was not found");
+      if (artifact.servingState !== "archived") throw new DumpLedgerError("invalid_transition", `cannot RestoreSymbol from state ${artifact.servingState}`);
+      if (artifact.kind === "pdb" && artifact.debugFile !== null && artifact.debugId !== null) {
+        const occupant = this.liveIdentityOccupant(artifact.debugFile, artifact.debugId, artifactId);
+        if (occupant !== undefined) throw new DumpLedgerError("invalid_transition", `identity is occupied by ${occupant.artifactId}`);
+      }
+      if (this.prepare("UPDATE symbol_artifacts SET serving_state = 'live', archive_trigger = NULL, archive_retry_at = NULL, archive_attempts = 0, archived_at = NULL WHERE artifact_id = ? AND serving_state = 'archived'").run(artifactId).changes !== 1) {
+        throw new DumpLedgerError("invalid_transition", "cannot RestoreSymbol from the current state");
+      }
+      this.touchSymbolUse(artifactId, event.occurredAt, trigger === "reuse" ? "reuse" : "restore");
+      const refs = artifact.kind === "pdb" && artifact.debugFile !== null && artifact.debugId !== null ? this.knownReferenceCount(artifact.debugFile, artifact.debugId) : 0;
+      this.insertAudit(event, trigger === "reuse" ? "ReusePdb" : "RestoreSymbol", null, null, null, { artifactId, kind: artifact.kind, trigger, referenceCount: refs });
+      const next = this.findSymbolArtifactById(artifactId);
+      if (next === undefined) throw new DumpLedgerError("integrity_failure", "symbol artifact was not found after RestoreSymbol");
+      return next;
+    })();
+  }
+
+  liveIdentityOccupant(debugFile: string, debugId: string, except?: SymbolArtifactId): StoredSymbolArtifact | undefined {
+    const artifact = this.findSymbolArtifact(debugFile, debugId, "pdb");
+    if (artifact === undefined) return undefined;
+    if (except !== undefined && artifact.artifactId === except) return undefined;
+    if (artifact.servingState === "archived") return undefined;
+    return artifact;
+  }
+
+  pendingDumpArchives(now: string): readonly DumpId[] {
+    return (this.prepare("SELECT dump_id FROM dumps WHERE phase = 'archiving' ORDER BY dump_id").all() as Row[]).map(row => databaseValue("dump_id", parseDumpId, row.dump_id));
+  }
+
+  pendingSymbolArchives(now: string): readonly SymbolArtifactId[] {
+    return (this.prepare("SELECT artifact_id FROM symbol_artifacts WHERE serving_state = 'archiving' AND kind = 'pdb' ORDER BY artifact_id").all() as Row[]).map(row => databaseValue("artifact_id", parseSymbolArtifactId, row.artifact_id));
+  }
+
+  dueForDeadlineArchive(at: string): readonly DumpId[] {
+    return (this.prepare("SELECT dump_id FROM dumps WHERE phase IN ('available', 'rejected') AND purge_at IS NOT NULL AND purge_at <= ? ORDER BY dump_id").all(at) as Row[]).map(row => databaseValue("dump_id", parseDumpId, row.dump_id));
+  }
+
+  coldDumpCandidates(at: string, windowDays: number, limit: number): readonly DumpId[] {
+    const cutoff = new Date(Date.parse(at) - windowDays * 86_400 * 1_000).toISOString();
+    return (this.prepare(`SELECT dump_id FROM dumps
+      WHERE phase IN ('available', 'rejected') AND purge_at IS NULL AND last_used_at IS NOT NULL AND last_used_at <= ?
+        AND blob_state = 'vault'
+        AND (phase = 'rejected' OR disposition = 'released')
+      ORDER BY last_used_at ASC, dump_id ASC LIMIT ?`).all(cutoff, limit) as Row[]).map(row => databaseValue("dump_id", parseDumpId, row.dump_id));
+  }
+
+  coldPdbCandidates(at: string, windowDays: number, limit: number): readonly SymbolArtifactId[] {
+    const cutoff = new Date(Date.parse(at) - windowDays * 86_400 * 1_000).toISOString();
+    return (this.prepare(`SELECT artifact_id FROM symbol_artifacts
+      WHERE kind = 'pdb' AND serving_state = 'live' AND last_used_at IS NOT NULL AND last_used_at <= ?
+      ORDER BY last_used_at ASC, artifact_id ASC LIMIT ?`).all(cutoff, limit) as Row[]).map(row => databaseValue("artifact_id", parseSymbolArtifactId, row.artifact_id));
+  }
+
+  /**
+   * A warm reference is a retained live dump (available, rejected, or still-
+   * warm mid-archiving) that is inside its own dump window and holds an edge
+   * to this identity. Archived dumps and tombstones do not pin.
+   */
+  warmReferenceCount(debugFile: string, debugId: string, at: string, dumpWindowDays: number): number {
+    const cutoff = new Date(Date.parse(at) - dumpWindowDays * 86_400 * 1_000).toISOString();
+    const row = this.prepare(`SELECT COUNT(*) AS n FROM dump_pdb_refs r
+      JOIN dumps d ON d.dump_id = r.dump_id
+      WHERE r.debug_file = ? AND r.debug_id = ?
+        AND d.last_used_at IS NOT NULL AND d.last_used_at > ?
+        AND (d.phase IN ('available','rejected') OR d.phase = 'archiving')`).get(debugFile, debugId, cutoff) as { n: number };
+    return Number(row.n);
+  }
+
+  knownReferenceCount(debugFile: string, debugId: string): number {
+    const row = this.prepare("SELECT COUNT(*) AS n FROM dump_pdb_refs WHERE debug_file = ? AND debug_id = ?").get(debugFile, debugId) as { n: number };
+    return Number(row.n);
+  }
+
+  /** Automatic PDB claims are suppressed while any retained analyzable dump has unverified linkage, or intake is still waiting. */
+  linkageBlocksAutomaticPdbArchive(): boolean {
+    const row = this.prepare(`SELECT COUNT(*) AS n FROM dumps d
+      LEFT JOIN dump_linkage l ON l.dump_id = d.dump_id
+      WHERE d.phase IN ('receiving','sealed','quarantined')
+         OR (d.phase IN ('available','rejected','archiving') AND d.blob_state = 'vault'
+             AND (l.status IS NULL OR l.status IN ('pending','uncertain','unindexed')))`).get() as { n: number };
+    return Number(row.n) > 0;
+  }
+
+  dumpPdbRefs(dumpId: DumpId): readonly { readonly debugFile: string; readonly debugId: string }[] {
+    return (this.prepare("SELECT debug_file, debug_id FROM dump_pdb_refs WHERE dump_id = ? ORDER BY debug_file, debug_id").all(dumpId) as Row[]).map(row => ({
+      debugFile: requiredString(row, "debug_file"),
+      debugId: requiredString(row, "debug_id"),
+    }));
+  }
+
+  countAnalyses(dumpId: DumpId): number {
+    const row = this.prepare("SELECT COUNT(*) AS n FROM dump_analyses WHERE dump_id = ?").get(dumpId) as { n: number };
+    return Number(row.n);
+  }
+
+  listArchivedDumps(): readonly DumpProjection[] {
+    return (this.prepare("SELECT * FROM dumps WHERE phase IN ('archiving','archived') ORDER BY last_used_at, dump_id").all() as Row[]).map(dumpFromRow);
+  }
+
+  listArchivedSymbols(): readonly StoredSymbolArtifact[] {
+    return (this.prepare(`${SYMBOL_ARTIFACT_SELECT} WHERE a.serving_state IN ('archiving','archived') ORDER BY COALESCE(m.debug_file, m.code_file), COALESCE(m.debug_id, m.code_id)`).all() as Row[]).map(symbolArtifactFromRow);
+  }
+
+  previewDumpBlockers(at: string, windowDays: number): { readonly workNeeded: number; readonly deadline: number; readonly intake: number } {
+    const cutoff = new Date(Date.parse(at) - windowDays * 86_400 * 1_000).toISOString();
+    const workNeeded = Number((this.prepare("SELECT COUNT(*) AS n FROM dumps WHERE phase = 'available' AND disposition = 'work_needed' AND purge_at IS NULL AND last_used_at IS NOT NULL AND last_used_at <= ? AND blob_state = 'vault'").get(cutoff) as { n: number }).n);
+    const deadline = Number((this.prepare("SELECT COUNT(*) AS n FROM dumps WHERE phase IN ('available','rejected') AND purge_at IS NOT NULL AND purge_at > ?").get(at) as { n: number }).n);
+    const intake = Number((this.prepare("SELECT COUNT(*) AS n FROM dumps WHERE phase IN ('receiving','sealed','quarantined')").get() as { n: number }).n);
+    return { workNeeded, deadline, intake };
+  }
+
+  previewPdbBlockers(at: string, pdbWindowDays: number, dumpWindowDays: number): { readonly warmRefs: number; readonly coldRefsOnly: number; readonly incompleteLinkage: boolean } {
+    const pdbCutoff = new Date(Date.parse(at) - pdbWindowDays * 86_400 * 1_000).toISOString();
+    const dumpCutoff = new Date(Date.parse(at) - dumpWindowDays * 86_400 * 1_000).toISOString();
+    const cold = this.prepare(`SELECT a.artifact_id, m.debug_file, m.debug_id FROM symbol_artifacts a JOIN modules m ON m.module_id = a.module_id
+      WHERE a.kind = 'pdb' AND a.serving_state = 'live' AND a.last_used_at IS NOT NULL AND a.last_used_at <= ?`).all(pdbCutoff) as Row[];
+    let warmRefs = 0;
+    let coldRefsOnly = 0;
+    for (const row of cold) {
+      const file = requiredString(row, "debug_file");
+      const id = requiredString(row, "debug_id");
+      const warm = this.warmReferenceCount(file, id, at, dumpWindowDays);
+      if (warm > 0) { warmRefs += 1; continue; }
+      const known = this.knownReferenceCount(file, id);
+      const coldRetained = Number((this.prepare(`SELECT COUNT(*) AS n FROM dump_pdb_refs r JOIN dumps d ON d.dump_id = r.dump_id
+        WHERE r.debug_file = ? AND r.debug_id = ? AND d.phase IN ('available','rejected','archiving') AND (d.last_used_at IS NULL OR d.last_used_at <= ?)`).get(file, id, dumpCutoff) as { n: number }).n);
+      if (known > 0 && warm === 0 && coldRetained > 0) coldRefsOnly += 1;
+    }
+    return { warmRefs, coldRefsOnly, incompleteLinkage: this.linkageBlocksAutomaticPdbArchive() };
+  }
+
+  recordRetentionPass(occurredAt: string, report: Readonly<Record<string, unknown>>): void {
+    this.prepare("INSERT INTO retention_pass(id, occurred_at, report_json) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET occurred_at = excluded.occurred_at, report_json = excluded.report_json").run(occurredAt, stringifyJson(report));
+  }
+
+  loadRetentionPass(): { readonly occurredAt: string; readonly report: Readonly<Record<string, unknown>> } | null {
+    const row = this.prepare("SELECT occurred_at, report_json FROM retention_pass WHERE id = 1").get() as Row | undefined;
+    return row === undefined ? null : { occurredAt: requiredString(row, "occurred_at"), report: parseJsonObject(requiredString(row, "report_json")) };
+  }
+
+  raiseRetentionAlarm(alarmId: string, occurredAt: string, kind: string, objectId: string, detail: string): void {
+    this.prepare("INSERT INTO retention_alarms(alarm_id, occurred_at, kind, object_id, detail, resolved_at) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (alarm_id) DO NOTHING").run(alarmId, occurredAt, kind, objectId, detail);
+  }
+
+  listOpenRetentionAlarms(): readonly { readonly alarmId: string; readonly occurredAt: string; readonly kind: string; readonly objectId: string; readonly detail: string }[] {
+    return (this.prepare("SELECT alarm_id, occurred_at, kind, object_id, detail FROM retention_alarms WHERE resolved_at IS NULL ORDER BY occurred_at, alarm_id").all() as Row[]).map(row => ({
+      alarmId: requiredString(row, "alarm_id"),
+      occurredAt: requiredString(row, "occurred_at"),
+      kind: requiredString(row, "kind"),
+      objectId: requiredString(row, "object_id"),
+      detail: requiredString(row, "detail"),
+    }));
   }
 
   snapshot(): DumpLedgerProjection {

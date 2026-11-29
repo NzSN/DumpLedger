@@ -18,11 +18,15 @@ export interface PinnedTrace {
 
 /** Transition wire actions the base corpus must evidence (per preflight). */
 export const BASE_REQUIRED_ACTIONS = [
-  "AcceptDump", "BeginPurge", "BeginUpload", "CloseCase", "ExpireToken",
-  "FailUpload", "FinishPurge", "IngestSymbol", "IssueToken",
-  "MarkQuarantined", "PromoteObject", "PurgeSymbol", "RejectDump",
-  "ResolveCase", "ResumeInvestigation", "RevokeToken", "SealUpload",
-  "StartInvestigation", "WaitForCustomer",
+  "AcceptDump", "BeginDeadline", "BeginLruDump", "BeginLruPdb", "BeginPurge",
+  "BeginUpload", "CancelPdb", "CloseCase", "ExpireToken", "ExplicitPdb",
+  "FailUpload", "FinishArchive", "FinishExplicitPdb", "FinishLruPdb",
+  "FinishPurge", "IngestSymbol", "IssueToken", "MarkQuarantined",
+  "PromoteObject", "PurgeSymbol", "RecordAnalysis", "RejectDump",
+  "ResolveCase", "RestoreDump", "RestorePdb", "ResumeInvestigation",
+  "RevokeToken", "SealUpload", "SetDeadline", "SetDumpMode", "SetPdbMode",
+  "SetRelease", "SetWork", "StartInvestigation", "Tick", "TouchDump",
+  "TouchPdb", "WaitForCustomer",
 ] as const;
 
 /** Transition wire actions the transfer corpus must evidence. */

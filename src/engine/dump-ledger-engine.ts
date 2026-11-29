@@ -3,6 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { DumpLedgerError, SimulatedCrash } from "../domain/errors.js";
 import { parseAuditEventId, parseCaseId, parseCustomerId, parseDumpId, parseGrantId, parseSymbolArtifactId, type AuditEventId, type CaseId, type DumpId, type IdSource } from "../domain/ids.js";
 import { isCoverageKind, parseCaseStatus, parseDumpPhase, parseSymbolArtifactKind, parseSymbolIngestAuthChannel, parseTokenState, parseValidationState, type CoverageKind, type DumpPhase, type SymbolArtifactKind } from "../domain/lifecycle.js";
+import { DEFAULT_RETENTION_SETTINGS, isColdAt, parseArchiveTrigger, parseDumpDisposition, parseRestoreTrigger, type RetentionSettings } from "../domain/retention.js";
 import { MAX_GRANT_UPLOAD_SLOTS, SqliteLedger, type AuditFeedEntry, type DumpCatalogAfter, type DumpCatalogFilter, type DumpCatalogPage, type DumpCatalogRow } from "../ledger/sqlite-ledger.js";
 import type { SymbolVault, Vault } from "../vault/vault.js";
 import type { AnalysisOutcome, ImportCounts, ImportSummary, LifecycleCommand } from "./commands.js";
@@ -20,7 +21,7 @@ export type { ImportAuditEventRecord, ImportCaseRecord, ImportCounts, ImportCust
 export type { BackupInventory, BackupInventoryDump, DumpLedgerProjection, StoredAnalysisReport, StoredSymbolArtifact, TransitionReceipt } from "./projection.js";
 export type { CreateWebhookDeliveryInput, CreateWebhookSubscriptionInput, WebhookDeliveryFailure, WebhookDeliveryRecord, WebhookDeliveryStatus, WebhookStorage, WebhookSubscriptionRecord } from "../webhooks/storage.js";
 
-export interface DumpLedgerEngineOptions { readonly databasePath: string; readonly vault: Vault; readonly inspection: InspectionPort; readonly grantSecretKey: Uint8Array; readonly symbolVault?: SymbolVault; readonly clock?: Clock; readonly entropy?: EntropySource; readonly ids?: IdSource; readonly failpoints?: FailpointPort }
+export interface DumpLedgerEngineOptions { readonly databasePath: string; readonly vault: Vault; readonly inspection: InspectionPort; readonly grantSecretKey: Uint8Array; readonly symbolVault?: SymbolVault; readonly clock?: Clock; readonly entropy?: EntropySource; readonly ids?: IdSource; readonly failpoints?: FailpointPort; readonly retention?: RetentionSettings }
 /** Public grant-quota answer (batch upload design): what the holder of a valid secret may still upload. */
 export interface GrantQuota {
   readonly maxUploads: number;
@@ -55,6 +56,7 @@ export interface DumpLedgerEngine {
   findSymbolArtifactByStorePath(name: string, id: string): StoredSymbolArtifact | undefined;
   /** Every stored artifact, both kinds (the operator Symbols list). */
   listSymbolArtifacts(): readonly StoredSymbolArtifact[];
+  findSymbolArtifactById(artifactId: import("../domain/ids.js").SymbolArtifactId): StoredSymbolArtifact | undefined;
   /** Returns quota for issued or consumed grants; undefined for unknown, revoked, or expired secrets. */
   grantQuota(grantSecret: string): GrantQuota | undefined;
   snapshot(): DumpLedgerProjection;
@@ -80,8 +82,31 @@ export interface DumpLedgerEngine {
   backupInventory(): BackupInventory;
   integrityCheck(): readonly string[];
   backup(destination: string): Promise<void>;
+  retentionSettings(): RetentionSettings;
+  pendingArchiveCompletion(): { readonly dumps: readonly DumpId[]; readonly symbols: readonly import("../domain/ids.js").SymbolArtifactId[] };
+  dueForDeadlineArchive(at?: string): readonly DumpId[];
+  coldDumpCandidates(at: string, limit: number): readonly DumpId[];
+  coldPdbCandidates(at: string, limit: number): readonly import("../domain/ids.js").SymbolArtifactId[];
+  hasActiveReader(id: string): boolean;
+  acquireReader(id: string): () => void;
+  touchLiveDumpOpen(dumpId: DumpId): void;
+  touchLiveSymbolOpen(artifactId: import("../domain/ids.js").SymbolArtifactId): void;
+  backfillLinkage(): void;
+  retentionPreview(at?: string): ReturnType<SqliteLedger["previewDumpBlockers"]> & ReturnType<SqliteLedger["previewPdbBlockers"]> & { readonly dumpCandidates: number; readonly pdbCandidates: number; readonly oldestDumpId?: DumpId; readonly oldestPdbId?: import("../domain/ids.js").SymbolArtifactId };
+  listArchivedDumps(): ReturnType<SqliteLedger["listArchivedDumps"]>;
+  listArchivedSymbols(): ReturnType<SqliteLedger["listArchivedSymbols"]>;
+  loadRetentionPass(): ReturnType<SqliteLedger["loadRetentionPass"]>;
+  recordRetentionPass(report: Readonly<Record<string, unknown>>): void;
+  scheduleArchiveRetry(kind: "dump" | "pdb", id: string): void;
+  listOpenRetentionAlarms(): ReturnType<SqliteLedger["listOpenRetentionAlarms"]>;
+  warmReferenceCount(debugFile: string, debugId: string, at?: string): number;
+  linkageBlocksAutomaticPdbArchive(): boolean;
+  countAnalyses(dumpId: DumpId): number;
+  knownSymbolReferences(artifactId: import("../domain/ids.js").SymbolArtifactId): number;
+  liveIdentityOccupant(debugFile: string, debugId: string, except?: import("../domain/ids.js").SymbolArtifactId): StoredSymbolArtifact | undefined;
   close(): void;
 }
+
 export type DumpLedgerEngineWithWebhooks = DumpLedgerEngine & { webhookStorage(): WebhookStorage };
 function digestSecret(secret: string, key: Uint8Array): string { return createHmac("sha256", key).update(secret, "utf8").digest("hex"); }
 function assertText(value: unknown, name: string, maximum: number): string { if (typeof value !== "string" || value.length === 0 || value.length > maximum || value.includes("\0")) throw new DumpLedgerError("invalid_input", `${name} is invalid`); return value; }
@@ -179,6 +204,8 @@ class Engine implements DumpLedgerEngine {
   private readonly ids: IdSource;
   private readonly failpoints: FailpointPort;
   private readonly grantSecretKey: Uint8Array;
+  private readonly retention: RetentionSettings;
+  private readonly readers = new Map<string, number>();
   constructor(private readonly options: DumpLedgerEngineOptions) {
     if (options.grantSecretKey.byteLength < 32) throw new DumpLedgerError("invalid_input", "grantSecretKey must contain at least 32 bytes");
     this.grantSecretKey = Uint8Array.from(options.grantSecretKey);
@@ -186,6 +213,7 @@ class Engine implements DumpLedgerEngine {
     const candidate = options.symbolVault ?? (options.vault as Partial<SymbolVault>);
     this.symbolVault = typeof candidate.createSymbolStaging === "function" ? (candidate as SymbolVault) : undefined;
     this.clock = options.clock ?? new SystemClock(); this.entropy = options.entropy ?? new CryptoEntropy(); this.ids = options.ids ?? new RandomIds(); this.failpoints = options.failpoints ?? new NoFailpoints();
+    this.retention = options.retention ?? DEFAULT_RETENTION_SETTINGS;
   }
   execute(command: LifecycleCommand): TransitionReceipt {
     try { return this.executeChecked(command); }
@@ -206,6 +234,7 @@ class Engine implements DumpLedgerEngine {
   findSymbolArtifact(name: string, id: string, kind: SymbolArtifactKind): StoredSymbolArtifact | undefined { return this.ledger.findSymbolArtifact(name, id, kind); }
   findSymbolArtifactByStorePath(name: string, id: string): StoredSymbolArtifact | undefined { return this.ledger.findSymbolArtifactByStorePath(name, id); }
   listSymbolArtifacts(): readonly StoredSymbolArtifact[] { return this.ledger.listSymbolArtifacts(); }
+  findSymbolArtifactById(artifactId: import("../domain/ids.js").SymbolArtifactId): StoredSymbolArtifact | undefined { return this.ledger.findSymbolArtifactById(artifactId); }
   grantKeyFingerprint(): string { return createHash("sha256").update(this.grantSecretKey).digest("base64url"); }
   grantQuota(grantSecret: string): GrantQuota | undefined {
     const grant = this.ledger.findGrantByDigest(digestSecret(assertText(grantSecret, "grantSecret", 1024), this.grantSecretKey));
@@ -228,7 +257,124 @@ class Engine implements DumpLedgerEngine {
   }
   integrityCheck(): readonly string[] { return this.ledger.integrityCheck(); }
   backup(destination: string): Promise<void> { return this.ledger.backup(destination); }
+  retentionSettings(): RetentionSettings { return this.retention; }
+  pendingArchiveCompletion(): { readonly dumps: readonly DumpId[]; readonly symbols: readonly import("../domain/ids.js").SymbolArtifactId[] } {
+    const now=assertIsoTimestamp(this.clock.now(), "clock");
+    return { dumps: this.ledger.pendingDumpArchives(now), symbols: this.ledger.pendingSymbolArchives(now) };
+  }
+  dueForDeadlineArchive(at?: string): readonly DumpId[] { return this.ledger.dueForDeadlineArchive(assertIsoTimestamp(at ?? this.clock.now(), "retention time")); }
+  coldDumpCandidates(at: string, limit: number): readonly DumpId[] { return this.ledger.coldDumpCandidates(assertIsoTimestamp(at, "retention time"), this.retention.dumpWindowDays, limit); }
+  coldPdbCandidates(at: string, limit: number): readonly import("../domain/ids.js").SymbolArtifactId[] { return this.ledger.coldPdbCandidates(assertIsoTimestamp(at, "retention time"), this.retention.pdbWindowDays, limit); }
+  hasActiveReader(id: string): boolean { return (this.readers.get(id) ?? 0) > 0; }
+  acquireReader(id: string): () => void {
+    this.readers.set(id, (this.readers.get(id) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = (this.readers.get(id) ?? 1) - 1;
+      if (next <= 0) this.readers.delete(id); else this.readers.set(id, next);
+    };
+  }
+  touchLiveDumpOpen(dumpId: DumpId): void {
+    const dump=this.ledger.getDump(dumpId);
+    if (dump===null || dump.phase!=="available" || !dump.downloadable) throw new DumpLedgerError("invalid_transition", "dump is not available for download");
+    this.ledger.touchDumpUse(dumpId, assertIsoTimestamp(this.clock.now(), "clock"), "download");
+  }
+  touchLiveSymbolOpen(artifactId: import("../domain/ids.js").SymbolArtifactId): void {
+    const artifact=this.ledger.findSymbolArtifactById(artifactId);
+    if (artifact===undefined || artifact.servingState!=="live") throw new DumpLedgerError("invalid_transition", "symbol is not in live serving");
+    this.ledger.touchSymbolUse(artifactId, assertIsoTimestamp(this.clock.now(), "clock"), "download");
+  }
+  backfillLinkage(): void { this.ledger.backfillUnsetLinkage(assertIsoTimestamp(this.clock.now(), "clock")); }
+  retentionPreview(at?: string) {
+    const now=assertIsoTimestamp(at ?? this.clock.now(), "retention time");
+    const dumps=this.ledger.coldDumpCandidates(now, this.retention.dumpWindowDays, 1);
+    const pdbs=this.ledger.coldPdbCandidates(now, this.retention.pdbWindowDays, 1);
+    const dumpCount=this.ledger.coldDumpCandidates(now, this.retention.dumpWindowDays, 10_000).length;
+    const pdbCount=this.ledger.coldPdbCandidates(now, this.retention.pdbWindowDays, 10_000).length;
+    return { ...this.ledger.previewDumpBlockers(now, this.retention.dumpWindowDays), ...this.ledger.previewPdbBlockers(now, this.retention.pdbWindowDays, this.retention.dumpWindowDays), dumpCandidates: dumpCount, pdbCandidates: pdbCount, ...(dumps[0]===undefined?{}:{oldestDumpId:dumps[0]}), ...(pdbs[0]===undefined?{}:{oldestPdbId:pdbs[0]}) };
+  }
+  listArchivedDumps() { return this.ledger.listArchivedDumps(); }
+  listArchivedSymbols() { return this.ledger.listArchivedSymbols(); }
+  loadRetentionPass() { return this.ledger.loadRetentionPass(); }
+  recordRetentionPass(report: Readonly<Record<string, unknown>>): void { this.ledger.recordRetentionPass(assertIsoTimestamp(this.clock.now(), "clock"), report); }
+  scheduleArchiveRetry(kind: "dump" | "pdb", id: string): void {
+    const now=assertIsoTimestamp(this.clock.now(), "clock");
+    if (kind==="dump") this.ledger.markArchiveRetry(id as DumpId, now);
+    else this.ledger.markSymbolArchiveRetry(id as import("../domain/ids.js").SymbolArtifactId, now);
+  }
+  listOpenRetentionAlarms() { return this.ledger.listOpenRetentionAlarms(); }
+  warmReferenceCount(debugFile: string, debugId: string, at?: string): number { return this.ledger.warmReferenceCount(debugFile, debugId, assertIsoTimestamp(at ?? this.clock.now(), "clock"), this.retention.dumpWindowDays); }
+  linkageBlocksAutomaticPdbArchive(): boolean { return this.ledger.linkageBlocksAutomaticPdbArchive(); }
+  countAnalyses(dumpId: DumpId): number { return this.ledger.countAnalyses(dumpId); }
+  knownSymbolReferences(artifactId: import("../domain/ids.js").SymbolArtifactId): number {
+    const artifact=this.ledger.findSymbolArtifactById(artifactId);
+    if (artifact===undefined || artifact.kind!=="pdb" || artifact.debugFile===null || artifact.debugId===null) return 0;
+    return this.ledger.knownReferenceCount(artifact.debugFile, artifact.debugId);
+  }
+  liveIdentityOccupant(debugFile: string, debugId: string, except?: import("../domain/ids.js").SymbolArtifactId) { return this.ledger.liveIdentityOccupant(debugFile, debugId, except); }
   close(): void { this.ledger.close(); }
+
+  private assertDumpArchiveClaim(dumpId: DumpId, trigger: import("../domain/retention.js").ArchiveTrigger, occurredAt: string): void {
+    const dump=this.requireOneOfPhases(dumpId, ["available","rejected"]);
+    if (dump.blobState!=="vault") throw new DumpLedgerError("invalid_transition", "dump has no vault bytes");
+    if (trigger==="deadline") {
+      if (dump.purgeAt===null || dump.purgeAt>occurredAt) throw new DumpLedgerError("invalid_transition", "dump deadline is not due");
+      return;
+    }
+    if (trigger!=="lru") throw new DumpLedgerError("invalid_input", "dump archive trigger must be deadline or lru");
+    if (this.retention.dumpMode!=="enforce") throw new DumpLedgerError("invalid_transition", "dump LRU is not enforcing");
+    if (dump.purgeAt!==null) throw new DumpLedgerError("invalid_transition", "an explicit deadline owns this dump schedule");
+    if (dump.phase==="available" && dump.disposition!=="released") throw new DumpLedgerError("invalid_transition", "available dumps must be released for automatic archive");
+    if (dump.lastUsedAt===null || !isColdAt(dump.lastUsedAt, this.retention.dumpWindowDays, occurredAt)) throw new DumpLedgerError("invalid_transition", "dump is still inside its inactivity window");
+    if (this.hasActiveReader(dumpId)) throw new DumpLedgerError("invalid_transition", "dump has an active reader");
+  }
+
+  private assertSymbolArchiveClaim(artifactId: import("../domain/ids.js").SymbolArtifactId, trigger: import("../domain/retention.js").ArchiveTrigger, occurredAt: string, overrideWarmRefs: boolean) {
+    const artifact=this.ledger.findSymbolArtifactById(artifactId);
+    if (artifact===undefined) throw new DumpLedgerError("not_found","symbol artifact was not found");
+    if (artifact.servingState==="archived") return artifact;
+    if (artifact.servingState!=="live") throw new DumpLedgerError("invalid_transition", `cannot archive symbol in state ${artifact.servingState}`);
+    if (trigger==="operator") return artifact;
+    if (trigger!=="lru") throw new DumpLedgerError("invalid_input", "symbol archive trigger must be lru or operator");
+    if (artifact.kind!=="pdb") throw new DumpLedgerError("invalid_transition", "automatic archive applies only to PDB artifacts");
+    if (this.retention.pdbMode!=="enforce") throw new DumpLedgerError("invalid_transition", "PDB LRU is not enforcing");
+    if (artifact.lastUsedAt===null || !isColdAt(artifact.lastUsedAt, this.retention.pdbWindowDays, occurredAt)) throw new DumpLedgerError("invalid_transition", "PDB is still inside its inactivity window");
+    if (this.hasActiveReader(artifactId)) throw new DumpLedgerError("invalid_transition", "symbol has an active reader");
+    const blocked=this.automaticPdbProtection(artifact, occurredAt);
+    if (blocked!==null && !overrideWarmRefs) throw new DumpLedgerError("invalid_transition", blocked);
+    return artifact;
+  }
+
+  private automaticPdbProtection(artifact: StoredSymbolArtifact, occurredAt: string): string | null {
+    if (artifact.kind!=="pdb" || artifact.debugFile===null || artifact.debugId===null) return "PDB identity is missing";
+    if (this.ledger.linkageBlocksAutomaticPdbArchive()) return "linkage is not ready for automatic PDB archive";
+    if (this.ledger.warmReferenceCount(artifact.debugFile, artifact.debugId, occurredAt, this.retention.dumpWindowDays) > 0) return "PDB is pinned by a warm retained dump reference";
+    return null;
+  }
+
+  private applyNewPdbReferences(dumpId: DumpId, occurredAt: string): void {
+    for (const ref of this.ledger.dumpPdbRefs(dumpId)) {
+      const artifact=this.ledger.findSymbolArtifact(ref.debugFile, ref.debugId, "pdb");
+      if (artifact===undefined) continue;
+      if (artifact.servingState==="live" || artifact.servingState==="archiving") this.ledger.touchSymbolUse(artifact.artifactId, occurredAt, "pdb_reference");
+      else if (artifact.servingState==="archived") {
+        try { this.ledger.restoreSymbol(artifact.artifactId, "reuse", {eventId:this.ids.next("audit"),occurredAt}); }
+        catch (error) { if (!(error instanceof DumpLedgerError) || error.code!=="invalid_transition") throw error; }
+      }
+    }
+  }
+
+  private reuseReferencedPdbs(dumpId: DumpId, occurredAt: string): void {
+    for (const ref of this.ledger.dumpPdbRefs(dumpId)) {
+      const artifact=this.ledger.findSymbolArtifact(ref.debugFile, ref.debugId, "pdb");
+      if (artifact===undefined || artifact.servingState!=="archived") continue;
+      try { this.ledger.restoreSymbol(artifact.artifactId, "reuse", {eventId:this.ids.next("audit"),occurredAt}); }
+      catch (error) { if (!(error instanceof DumpLedgerError) || error.code!=="invalid_transition") throw error; }
+    }
+  }
+
 
   private executeChecked(command: LifecycleCommand): TransitionSuccess {
     const occurredAt = assertIsoTimestamp(this.clock.now(), "clock");
@@ -264,10 +410,40 @@ class Engine implements DumpLedgerEngine {
       case "FailUpload": { const dumpId=parseDumpId(command.dumpId); this.requirePhase(dumpId,"receiving"); this.options.vault.removeStaging(dumpId); this.ledger.failUpload(dumpId,event()); return {ok:true,action:command.type,occurredAt,dumpId,phase:"rejected"}; }
       case "PromoteObject": { const dumpId=parseDumpId(command.dumpId); this.requirePhase(dumpId,"sealed"); this.options.vault.promote(dumpId); this.failpoints.hit("after_vault_promote"); this.ledger.recordPromoted(dumpId,event()); return {ok:true,action:command.type,occurredAt,dumpId,phase:"sealed"}; }
       case "MarkQuarantined": { const dumpId=parseDumpId(command.dumpId); this.requirePhase(dumpId,"sealed"); const presence=this.options.vault.inspectPresence(dumpId); if(!presence.vault||presence.staging) throw new DumpLedgerError("integrity_failure","quarantine requires only an immutable vault object"); this.ledger.markQuarantined(dumpId,event()); return {ok:true,action:command.type,occurredAt,dumpId,phase:"quarantined"}; }
-      case "AcceptDump": { const dumpId=parseDumpId(command.dumpId); this.requirePhase(dumpId,"quarantined"); const inspection=this.options.inspection.inspect(dumpId); if(!inspection.ok) throw new DumpLedgerError("inspection_outcome_mismatch","inspection rejected the dump"); this.ledger.acceptDump(dumpId,inspection.coverage,inspection.facts,event()); return {ok:true,action:command.type,occurredAt,dumpId,phase:"available"}; }
+      case "AcceptDump": { const dumpId=parseDumpId(command.dumpId); this.requirePhase(dumpId,"quarantined"); const inspection=this.options.inspection.inspect(dumpId); if(!inspection.ok) throw new DumpLedgerError("inspection_outcome_mismatch","inspection rejected the dump"); this.ledger.acceptDump(dumpId,inspection.coverage,inspection.facts,event()); this.applyNewPdbReferences(dumpId, occurredAt); return {ok:true,action:command.type,occurredAt,dumpId,phase:"available"}; }
       case "RejectDump": { const dumpId=parseDumpId(command.dumpId); this.requirePhase(dumpId,"quarantined"); const inspection=this.options.inspection.inspect(dumpId); if(inspection.ok) throw new DumpLedgerError("inspection_outcome_mismatch","inspection accepted the dump"); this.ledger.rejectDump(dumpId,inspection.error,event()); return {ok:true,action:command.type,occurredAt,dumpId,phase:"rejected"}; }
       case "AuthorizeDownload": { const dumpId=parseDumpId(command.dumpId); if(!this.options.vault.inspectPresence(dumpId).vault) throw new DumpLedgerError("integrity_failure","available dump bytes are missing"); const dump=this.ledger.authorizeDownload(dumpId,event()); return {ok:true,action:command.type,occurredAt,dumpId,phase:dump.phase,dump}; }
-      case "SetRetention": { const dumpId=parseDumpId(command.dumpId), purgeAt=assertIsoTimestamp(command.purgeAt,"purgeAt"); if(purgeAt<=occurredAt) throw new DumpLedgerError("invalid_input","purgeAt must be in the future"); this.ledger.setRetention(dumpId,purgeAt,event()); return {ok:true,action:command.type,occurredAt,dumpId,purgeAt}; }
+      case "SetRetention": { const dumpId=parseDumpId(command.dumpId); const purgeAt=command.purgeAt===null?null:assertIsoTimestamp(command.purgeAt,"purgeAt"); if(purgeAt!==null && purgeAt<=occurredAt) throw new DumpLedgerError("invalid_input","purgeAt must be in the future"); this.ledger.setRetention(dumpId,purgeAt,event()); return {ok:true,action:command.type,occurredAt,dumpId,...(purgeAt===null?{}:{purgeAt})}; }
+      case "SetDumpDisposition": {
+        const dumpId=parseDumpId(command.dumpId), disposition=parseDumpDisposition(command.disposition);
+        const dump=this.ledger.setDumpDisposition(dumpId,disposition,event());
+        return {ok:true,action:command.type,occurredAt,dumpId,caseId:dump.caseId,dump};
+      }
+      case "BeginArchive": {
+        const dumpId=parseDumpId(command.dumpId), trigger=parseArchiveTrigger(command.trigger);
+        this.assertDumpArchiveClaim(dumpId, trigger, occurredAt);
+        const dump=this.ledger.beginArchive(dumpId,trigger,event());
+        return {ok:true,action:command.type,occurredAt,dumpId,caseId:dump.caseId,phase:"archiving"};
+      }
+      case "FinishArchive": {
+        const dumpId=parseDumpId(command.dumpId);
+        this.requirePhase(dumpId,"archiving");
+        if (!this.options.vault.inspectPresence(dumpId).vault) {
+          this.ledger.raiseRetentionAlarm(`missing-dump-${dumpId}`, occurredAt, "missing-bytes", dumpId, "archiving dump is missing vault bytes");
+          throw new DumpLedgerError("integrity_failure", "archiving dump is missing vault bytes");
+        }
+        this.failpoints.hit("before_finish_archive");
+        const dump=this.ledger.finishArchive(dumpId,event(),this.ids.next("audit"));
+        return {ok:true,action:command.type,occurredAt,dumpId,caseId:dump.caseId,phase:"archived"};
+      }
+      case "RestoreDump": {
+        const dumpId=parseDumpId(command.dumpId);
+        this.requirePhase(dumpId,"archived");
+        if (!this.options.vault.inspectPresence(dumpId).vault) throw new DumpLedgerError("integrity_failure", "archived dump bytes are missing");
+        const dump=this.ledger.restoreDump(dumpId,event());
+        this.reuseReferencedPdbs(dumpId, occurredAt);
+        return {ok:true,action:command.type,occurredAt,dumpId,caseId:dump.caseId,phase:"available",dump};
+      }
       case "BeginPurge": { const dumpId=parseDumpId(command.dumpId), dump=this.requireOneOfPhases(dumpId,["available","rejected"]); this.ledger.beginPurge(dumpId,event()); return {ok:true,action:command.type,occurredAt,dumpId,caseId:dump.caseId,phase:"deleting"}; }
       case "FinishPurge": { const dumpId=parseDumpId(command.dumpId); this.requirePhase(dumpId,"deleting"); this.options.vault.remove(dumpId); this.failpoints.hit("after_vault_remove"); this.ledger.finishPurge(dumpId,event()); return {ok:true,action:command.type,occurredAt,dumpId,phase:"deleted"}; }
       case "RecordAnalysis": {
@@ -284,6 +460,8 @@ class Engine implements DumpLedgerEngine {
         if (command.detail !== undefined) assertRichAnalysis(command.detail, { dumpId, analyzerName, analyzerVersion, kind, inputSha256, outcome, summary, facts });
         if (existing!==null && command.detail === undefined) return {ok:true,action:command.type,occurredAt,dumpId,caseId:dump.caseId,analysis:existing,replayed:true};
         const recorded=this.ledger.recordAnalysis({analysisId:this.ids.next("analysis"),dumpId,analyzerName,analyzerVersion,kind,inputSha256,outcome,summary,facts,duplicateOf,createdAt:occurredAt},event(),command.detail);
+        this.ledger.touchDumpUse(dumpId, occurredAt, "analysis");
+        this.ledger.forceDumpDisposition(dumpId, "work_needed", event());
         return {ok:true,action:command.type,occurredAt,dumpId,caseId:dump.caseId,analysis:recorded.report,replayed:recorded.deduplicated};
       }
       case "IngestSymbol": {
@@ -307,6 +485,11 @@ class Engine implements DumpLedgerEngine {
         const existing=this.ledger.findSymbolArtifact(identity.name,identity.id,command.kind);
         if (existing!==undefined) {
           vault.removeSymbolStaging(artifactId);
+          if (existing.servingState === "archiving") throw new DumpLedgerError("invalid_transition", "symbol identity is reserved by an in-progress archive");
+          if (existing.servingState === "archived") {
+            this.ledger.restoreSymbol(existing.artifactId, "ingest", event());
+            return {ok:true,action:command.type,occurredAt,artifactId:existing.artifactId,deduplicated:true};
+          }
           return {ok:true,action:command.type,occurredAt,artifactId:existing.artifactId,deduplicated:true};
         }
         vault.promoteSymbol(artifactId); this.failpoints.hit("after_symbol_vault_promote");
@@ -322,6 +505,49 @@ class Engine implements DumpLedgerEngine {
         if (this.ledger.findSymbolArtifactById(artifactId)===undefined) throw new DumpLedgerError("not_found","symbol artifact was not found");
         vault.removeSymbol(artifactId); this.failpoints.hit("after_symbol_vault_remove");
         this.ledger.purgeSymbolArtifact(artifactId,event());
+        return {ok:true,action:command.type,occurredAt,artifactId};
+      }
+      case "BeginSymbolArchive": {
+        const artifactId=parseSymbolArtifactId(command.artifactId), trigger=parseArchiveTrigger(command.trigger);
+        const artifact=this.assertSymbolArchiveClaim(artifactId, trigger, occurredAt, command.overrideWarmRefs === true);
+        if (artifact.servingState === "archived") return {ok:true,action:command.type,occurredAt,artifactId};
+        const refs=this.knownSymbolReferences(artifactId);
+        const next=this.ledger.beginSymbolArchive(artifactId,trigger,event(),refs);
+        return {ok:true,action:command.type,occurredAt,artifactId};
+      }
+      case "FinishSymbolArchive": {
+        const artifactId=parseSymbolArtifactId(command.artifactId);
+        const artifact=this.ledger.findSymbolArtifactById(artifactId);
+        if (artifact===undefined) throw new DumpLedgerError("not_found","symbol artifact was not found");
+        if (artifact.servingState === "archived") return {ok:true,action:command.type,occurredAt,artifactId};
+        if (artifact.servingState !== "archiving") throw new DumpLedgerError("invalid_transition",`cannot FinishSymbolArchive from state ${artifact.servingState}`);
+        const presence=this.requireSymbolVault().symbolPresence(artifactId);
+        if (!presence.vault) {
+          this.ledger.raiseRetentionAlarm(`missing-symbol-${artifactId}`, occurredAt, "missing-bytes", artifactId, "archiving symbol is missing vault bytes");
+          throw new DumpLedgerError("integrity_failure", "archiving symbol is missing vault bytes");
+        }
+        if (artifact.archiveTrigger === "lru") {
+          const blocked=this.automaticPdbProtection(artifact, occurredAt);
+          if (blocked!==null) {
+            this.ledger.cancelSymbolArchive(artifactId,event(),blocked);
+            return {ok:true,action:command.type,occurredAt,artifactId};
+          }
+        }
+        this.failpoints.hit("before_finish_symbol_archive");
+        this.ledger.finishSymbolArchive(artifactId,event(),this.ids.next("audit"),this.knownSymbolReferences(artifactId));
+        return {ok:true,action:command.type,occurredAt,artifactId};
+      }
+      case "CancelSymbolArchive": {
+        const artifactId=parseSymbolArtifactId(command.artifactId);
+        this.ledger.cancelSymbolArchive(artifactId,event(),"operator");
+        return {ok:true,action:command.type,occurredAt,artifactId};
+      }
+      case "RestoreSymbol": {
+        const artifactId=parseSymbolArtifactId(command.artifactId), trigger=parseRestoreTrigger(command.trigger);
+        const artifact=this.ledger.findSymbolArtifactById(artifactId);
+        if (artifact===undefined) throw new DumpLedgerError("not_found","symbol artifact was not found");
+        if (this.symbolVault!==undefined && !this.symbolVault.symbolPresence(artifactId).vault) throw new DumpLedgerError("integrity_failure", "archived symbol bytes are missing");
+        this.ledger.restoreSymbol(artifactId,trigger,event());
         return {ok:true,action:command.type,occurredAt,artifactId};
       }
       case "BeginImport": {
@@ -367,7 +593,7 @@ class Engine implements DumpLedgerEngine {
         const validation=parseValidationState(record.validation), coverage=assertNullableCoverage(record.coverage);
         const inspectionError=record.inspectionError===null?null:assertText(record.inspectionError,"inspectionError",2000);
         const availableAt=assertNullableIsoTimestamp(record.availableAt,"availableAt");
-        this.ledger.importDumpTombstone({dumpId,caseId,phase,originalName,byteSize,sha256,validation,coverage,inspectionError,inspectionFacts:assertInspectionFacts(record.inspectionFacts),receivedAt,availableAt,purgeAt,purgedAt},event());
+        this.ledger.importDumpTombstone({dumpId,caseId,phase,originalName,byteSize,sha256,validation,coverage,inspectionError,inspectionFacts:assertInspectionFacts(record.inspectionFacts),receivedAt,availableAt,purgeAt,purgedAt,lastUsedAt:record.lastUsedAt??null,lastUsedReason:record.lastUsedReason??null},event());
         return {ok:true,action:command.type,occurredAt,dumpId,caseId,phase};
       }
       case "ImportAuditEvent": {

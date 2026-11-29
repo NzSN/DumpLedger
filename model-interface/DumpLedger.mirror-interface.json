@@ -1,6 +1,6 @@
 {
   "schema": "mirrors.model-interface/v1",
-  "interfaceVersion": "1.0.0",
+  "interfaceVersion": "1.1.0",
   "model": {
     "module": "DumpLedger",
     "source": "specs/DumpLedger.tla"
@@ -229,6 +229,20 @@
               },
               {
                 "field": "kind"
+              }
+            ]
+          }
+        },
+        {
+          "id": "Symbol",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "symbol"
               }
             ]
           }
@@ -465,6 +479,398 @@
           }
         }
       ]
+    },
+    {
+      "id": "SetDumpMode",
+      "wireAction": "SetDumpMode",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Mode",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "mode"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "SetPdbMode",
+      "wireAction": "SetPdbMode",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Mode",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "mode"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "Tick",
+      "wireAction": "Tick",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Time",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "time"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "TouchDump",
+      "wireAction": "TouchDump",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "TouchPdb",
+      "wireAction": "TouchPdb",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "SetWork",
+      "wireAction": "SetWork",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "SetRelease",
+      "wireAction": "SetRelease",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "SetDeadline",
+      "wireAction": "SetDeadline",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        },
+        {
+          "id": "Time",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "time"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "BeginDeadline",
+      "wireAction": "BeginDeadline",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "BeginLruDump",
+      "wireAction": "BeginLruDump",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "FinishArchive",
+      "wireAction": "FinishArchive",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "BeginLruPdb",
+      "wireAction": "BeginLruPdb",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ExplicitPdb",
+      "wireAction": "ExplicitPdb",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "FinishLruPdb",
+      "wireAction": "FinishLruPdb",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "FinishExplicitPdb",
+      "wireAction": "FinishExplicitPdb",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CancelPdb",
+      "wireAction": "CancelPdb",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "RestoreDump",
+      "wireAction": "RestoreDump",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "RestorePdb",
+      "wireAction": "RestorePdb",
+      "wireAliases": [],
+      "inputs": [
+        {
+          "id": "Dump",
+          "from": {
+            "root": "stepParameters",
+            "path": [
+              {
+                "field": "parameters"
+              },
+              {
+                "field": "dump"
+              }
+            ]
+          }
+        }
+      ]
     }
   ],
   "observations": [
@@ -531,6 +937,61 @@
     {
       "id": "SymbolRegistered",
       "wireName": "symbolRegistered",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpMode",
+      "wireName": "dumpMode",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbMode",
+      "wireName": "pdbMode",
+      "provenance": "implementation"
+    },
+    {
+      "id": "Clock",
+      "wireName": "clock",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpDisp",
+      "wireName": "dumpDisp",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpUse",
+      "wireName": "dumpUse",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpDeadline",
+      "wireName": "dumpDeadline",
+      "provenance": "implementation"
+    },
+    {
+      "id": "DumpTrigger",
+      "wireName": "dumpTrigger",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbPhase",
+      "wireName": "pdbPhase",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbUse",
+      "wireName": "pdbUse",
+      "provenance": "implementation"
+    },
+    {
+      "id": "PdbTrigger",
+      "wireName": "pdbTrigger",
+      "provenance": "implementation"
+    },
+    {
+      "id": "SymbolRefs",
+      "wireName": "symbolRefs",
       "provenance": "implementation"
     }
   ]

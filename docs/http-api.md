@@ -172,9 +172,12 @@ See [security-model.md](security-model.md) for transport and deployment controls
 | POST | `/api/v1/webhooks` | Mutation or Webhook admin | 201 | Create webhook subscription |
 | DELETE | `/api/v1/webhooks/:webhookId` | Mutation or Webhook admin | 204 | Delete webhook subscription |
 | GET | `/api/v1/webhooks/:webhookId/deliveries` | Webhook admin | 200 | Latest webhook delivery rows |
-| PUT | `/api/v1/dumps/:dumpId/retention` | Mutation | 200 | Schedule purge |
+| PUT | `/api/v1/dumps/:dumpId/retention` | Mutation | 200 | Schedule or clear an explicit archive deadline |
+| POST | `/api/v1/dumps/:dumpId/disposition` | Mutation | 200 | Set Work needed or Release for automatic archive |
+| POST | `/api/v1/dumps/:dumpId/restore` | Mutation | 204 | Restore an archived dump in place |
 | GET | `/api/v1/symbols` | Session | 200 | List PDB/image artifacts |
 | POST | `/api/v1/symbols` | Symbol ingest | 201 | Stream PDB/EXE/DLL |
+| POST | `/api/v1/symbols/:artifactId/restore` | Mutation | 204 | Restore an archived PDB in place |
 | DELETE | `/api/v1/symbols/:artifactId` | Mutation | 204 | Purge symbol artifact |
 | GET | `/symbols/:name/:id/:file` | Public | 200 | Debugger artifact lookup |
 | GET | `/api/v1/operations` | Session | 200 | Integrity and job summary |
@@ -189,7 +192,7 @@ See [security-model.md](security-model.md) for transport and deployment controls
 There is no `GET /api/v1/customers` collection endpoint; use the dashboard,
 customer, and case responses to discover customers. `GET /api/v1/dumps` is the
 dump catalog search. There is no direct dump-delete HTTP endpoint; retention
-drives purge.
+drives in-place archive once due. Automatic LRU archive is off unless enabled at startup (`DUMP_LEDGER_DUMP_LRU_MODE`, `DUMP_LEDGER_PDB_LRU_MODE`).
 
 ## Sessions
 
@@ -510,7 +513,7 @@ clients that deliberately hold bytes, not permission for intermediary caching.
 `PUT /api/v1/dumps/:dumpId/retention` accepts `{ "days": 30 }`, an integer
 from 1 through 36500. It returns
 `{ dump: { dumpId, purgeAt } }`, where the deadline is computed from the server
-clock. This schedules deletion; the retention job performs purge later.
+clock. This schedules an explicit archive deadline; once due, the retention job archives the dump in place (vault bytes and analysis reports are retained). `days` may be `null` to clear a deadline.
 Invalid lifecycle states return `409 invalid_transition`.
 
 Source: [dump routes](../src/http/routes/dump-routes.ts),

@@ -45,6 +45,8 @@ export const DUMP_PHASES = [
   "quarantined",
   "available",
   "rejected",
+  "archiving",
+  "archived",
   "deleting",
   "deleted",
 ] as const;

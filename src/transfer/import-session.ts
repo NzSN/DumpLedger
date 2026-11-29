@@ -335,6 +335,8 @@ export interface BundleDumpRow {
   readonly availableAt: string | null;
   readonly purgeAt: string | null;
   readonly purgedAt: string | null;
+  readonly lastUsedAt: string | null;
+  readonly lastUsedReason: string | null;
 }
 
 export interface BundleRows {
@@ -388,7 +390,8 @@ function readBundleLedger(copyPath: string, currentVersion: number): BundleRows 
       consumedByDumpId: rowNullableId(row, "consumed_by_dump_id", parseDumpId),
       createdAt: rowIso(row, "created_at"),
     }));
-    const dumps = (database.prepare("SELECT dump_id, case_id, phase, original_name, byte_size, sha256, validation, coverage, inspection_error, inspection_facts_json, received_at, available_at, purge_at, purged_at FROM dumps ORDER BY dump_id").all() as Row[]).map((row): BundleDumpRow => ({
+    const lruColumns = currentVersion >= 12 ? ", last_used_at, last_used_reason" : "";
+    const dumps = (database.prepare(`SELECT dump_id, case_id, phase, original_name, byte_size, sha256, validation, coverage, inspection_error, inspection_facts_json, received_at, available_at, purge_at, purged_at${lruColumns} FROM dumps ORDER BY dump_id`).all() as Row[]).map((row): BundleDumpRow => ({
       dumpId: rowId(row, "dump_id", parseDumpId),
       caseId: rowId(row, "case_id", parseCaseId),
       phase: rowEnum(row, "phase", parseDumpPhase),
@@ -403,6 +406,8 @@ function readBundleLedger(copyPath: string, currentVersion: number): BundleRows 
       availableAt: rowNullableIso(row, "available_at"),
       purgeAt: rowNullableIso(row, "purge_at"),
       purgedAt: rowNullableIso(row, "purged_at"),
+      lastUsedAt: currentVersion >= 12 ? rowNullableIso(row, "last_used_at") : null,
+      lastUsedReason: currentVersion >= 12 ? rowNullableString(row, "last_used_reason") : null,
     }));
     const auditEvents = (database.prepare("SELECT event_id, occurred_at, action, customer_id, case_id, dump_id, detail_json FROM audit_events ORDER BY rowid").all() as Row[]).map((row): ImportAuditEventRecord => ({
       eventId: rowId(row, "event_id", parseAuditEventId),
@@ -528,6 +533,8 @@ function tombstoneRecord(row: BundleDumpRow, phase: "rejected" | "deleted"): Imp
     availableAt: row.availableAt,
     purgeAt: row.purgeAt,
     purgedAt: row.purgedAt,
+    lastUsedAt: row.lastUsedAt,
+    lastUsedReason: row.lastUsedReason,
   };
 }
 
