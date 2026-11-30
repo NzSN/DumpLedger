@@ -8,9 +8,10 @@
  * The list is newest-first by reversing the API array, which is ordered by
  * `(createdAt, analysisId)`. A compact row whose facts hint at schema
  * version 2 (`schemaVersion`, `reportId`, and `reportDigest`) can lazy-load
- * `GET /api/v2/dumps/:dumpId/analyses/:analysisId`. The rich body is
- * pretty-printed text. A missing or unreadable rich report leaves the
- * compact row in place.
+ * `GET /api/v2/dumps/:dumpId/analyses/:analysisId`. The rich body is a
+ * structured view of the sections the compact card does not already show,
+ * with the stored JSON available on demand. A missing or unreadable rich
+ * report leaves the compact row in place.
  *
  * Analyzer content is untrusted. Every string is a React text node.
  */
@@ -35,6 +36,7 @@ import { StatusPill } from "../../shared/components/status-pill";
 import { analysisOutcomePresentation } from "../../shared/status";
 import { formatUtcTimestamp } from "../../shared/format";
 import { AnalysisFactsTable } from "./AnalysisFactsTable";
+import { RichReportView } from "./RichReportView";
 
 function reportCountSubtitle(count: number): string {
   return count === 1 ? "1 report" : `${count} reports`;
@@ -52,14 +54,6 @@ function hasRichReportHint(facts: Readonly<Record<string, unknown>> | undefined)
   );
 }
 
-function prettyReportJson(reportJson: string): string {
-  try {
-    return JSON.stringify(JSON.parse(reportJson) as unknown, null, 2);
-  } catch {
-    return reportJson;
-  }
-}
-
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
@@ -71,7 +65,7 @@ function isMissingRichReport(error: unknown): boolean {
 type RichView =
   | { readonly status: "idle" }
   | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly text: string }
+  | { readonly status: "ready"; readonly reportJson: string }
   | { readonly status: "missing" }
   | { readonly status: "unreadable" };
 
@@ -107,7 +101,7 @@ function AnalysisReportCard({
       })
       .then((detail) => {
         if (controller.signal.aborted) return;
-        setRich({ status: "ready", text: prettyReportJson(detail.reportJson) });
+        setRich({ status: "ready", reportJson: detail.reportJson });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
@@ -174,7 +168,7 @@ function AnalysisReportCard({
           {rich.status === "loading" && <p role="status">Loading rich report…</p>}
         </div>
       )}
-      {rich.status === "ready" && <pre className="analysis-pre">{rich.text}</pre>}
+      {rich.status === "ready" && <RichReportView reportJson={rich.reportJson} />}
       {rich.status === "missing" && (
         <p className="analysis-rich-notice">No rich report is stored for this analysis.</p>
       )}
