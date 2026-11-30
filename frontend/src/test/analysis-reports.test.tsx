@@ -8,7 +8,7 @@
 
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { MAX_ANALYSES_PER_DUMP, type AnalysisListResponse, type DumpDetailResponse, type RichAnalysisReport } from "@dump-ledger/http-contracts";
@@ -307,7 +307,7 @@ describe("Analysis reports panel", () => {
     expect(fake.queryCalls.filter((call) => call.path === richPath(analysisId))).toHaveLength(1);
   });
 
-  it("pretty-prints a rich report as text and leaves the compact row in place", async () => {
+  it("pretty-prints an unstructured rich body and leaves the compact row in place", async () => {
     const fake = new OperatorFakeHttpClient();
     const analysisId = "analysis-v2-ready";
     const reportJson = JSON.stringify({
@@ -359,7 +359,388 @@ describe("Analysis reports panel", () => {
     expect(screen.getByText("Compact summary stays")).toBeTruthy();
     expect(screen.getByText(analysisId)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "View rich report" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Rich report" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show raw JSON" })).toBeNull();
     expect(fake.mutationCalls).toHaveLength(0);
+  });
+
+  it("lays out the remaining rich-report sections and keeps raw JSON behind a toggle", async () => {
+    const fake = new OperatorFakeHttpClient();
+    const analysisId = "analysis-v2-structured";
+    const reportId = `r2_${"cd".repeat(32)}`;
+    const reportDigest = "11".repeat(32);
+    const summary = "Compact summary stays on the card";
+    const conclusion = "Underlying cause is unknown. <script>alert(1)</script> https://evil.example/cause";
+    const mechanism =
+      "The saved exception instruction reads through rcx at 0x0000000000000000, matching the access-violation target.";
+    const report = {
+      schemaVersion: 2,
+      reportId,
+      identity: {
+        dumpId: DUMP_ID,
+        inputSha256: "ab".repeat(32),
+        kind: "triage",
+        analyzerName: "dump-analyzer",
+        analyzerVersion: "0.2.0",
+      },
+      outcome: "completed",
+      summary,
+      provenance: {
+        provider: "cdb-ssh",
+        debuggerVersion: "Microsoft (R) Windows Debugger Version 10.0.29617.1000 AMD64",
+        architecture: "amd64",
+        pointerWidth: 64,
+        processId: "0x2bc4",
+        model: null,
+        analysisRevision: "deterministic-cdb-v2.1",
+      },
+      exception: {
+        status: "present",
+        code: "0xc0000005",
+        flags: "0x0",
+        address: "0x00007ff6e2d02a41",
+        recordPointer: "0x0",
+        parameterCount: 2,
+        parameters: ["0x0", "0x0"],
+        access: { operation: "read", address: "0x0000000000000000", underlyingStatus: null },
+        evidenceRefs: ["exception"],
+      },
+      context: {
+        source: "exception",
+        threadId: "0x5f18",
+        registers: {
+          rax: "0x0000000000000000",
+          rbp: "0x000000d1f27fe730",
+          rbx: "0x000000d1f27fe9b0",
+          rcx: "0x0000000000000000",
+          rip: "0x00007ff6e2d02a41",
+          rsp: "0x000000d1f27fe6b8",
+        },
+        faultInstruction: {
+          address: "0x00007ff6e2d02a41",
+          bytes: "488b01",
+          disassembly: "mov     rax,qword ptr [rcx]",
+          effectiveAddress: "0x0000000000000000",
+          evidenceRefs: ["instruction"],
+        },
+        evidenceRefs: ["context"],
+      },
+      stack: {
+        threadId: "0x5f18",
+        status: "present",
+        limitations: ["Frame 2 was not symbolicated"],
+        frames: [
+          {
+            index: 0,
+            instructionPointer: "0x00007ff6e2d02a41",
+            stackPointer: "0x000000d1f27fe6b8",
+            framePointer: null,
+            returnAddress: "0x00007ff6e2d02b99",
+            module: "electron",
+            moduleRva: null,
+            function: "<b>CrashHandler</b>",
+            displacement: "0x41",
+            sourceFile: "C:\\src\\crash.cc",
+            sourceLine: 42,
+            resolution: "unverified",
+            unwind: "reported",
+            evidenceRefs: ["stack"],
+          },
+          {
+            index: 1,
+            instructionPointer: null,
+            stackPointer: "0x000000d1f27fe730",
+            framePointer: null,
+            returnAddress: "0x00007ffbc1e12345",
+            module: "KERNEL32",
+            moduleRva: null,
+            function: "BaseThreadInitThunk",
+            displacement: "0x17",
+            sourceFile: null,
+            sourceLine: null,
+            resolution: "exportsOnly",
+            unwind: "reported",
+            evidenceRefs: ["stack"],
+          },
+        ],
+      },
+      symbols: {
+        limitations: ["Debugger PDB labels alone are unverified"],
+        modules: [
+          {
+            module: "electron",
+            imageBase: "0x7ff6e2b10000",
+            imageSize: "0x0a0f0000",
+            timestamp: "0x68c24ddb",
+            expectedPdb: null,
+            loadedPdb: null,
+            pdbPath: "C:\\symcache\\electron.pdb",
+            quality: "unverified",
+            evidenceRefs: ["modules"],
+          },
+          {
+            module: "KERNEL32",
+            imageBase: "0x7ffbc1e00000",
+            imageSize: "0x140000",
+            timestamp: null,
+            expectedPdb: null,
+            loadedPdb: null,
+            pdbPath: null,
+            quality: "exportsOnly",
+            evidenceRefs: ["modules"],
+          },
+          {
+            module: "ntdll",
+            imageBase: "0x7ffbc200000",
+            imageSize: "0x1f0000",
+            timestamp: null,
+            expectedPdb: { guid: "01234567-89ab-cdef-0123-456789abcdef", age: 1 },
+            loadedPdb: { guid: "01234567-89ab-cdef-0123-456789abcdef", age: 2 },
+            pdbPath: "C:\\sym\\ntdll.pdb",
+            quality: "mismatched",
+            evidenceRefs: ["modules"],
+          },
+        ],
+      },
+      rootCause: {
+        status: "unknown",
+        mechanism: {
+          status: "confirmed",
+          description: mechanism,
+          evidenceRefs: ["context", "exception", "instruction"],
+        },
+        conclusion,
+        evidenceRefs: [],
+        hypotheses: [
+          {
+            explanation: "A caller passed a null object <img src=x onerror=alert(1)>",
+            evidenceRefs: ["stack"],
+            missingEvidence: ["caller source"],
+            nextChecks: ["Reproduce under a debugger"],
+          },
+        ],
+        missingEvidence: ["Source tracing the faulting state back to its origin"],
+        nextChecks: ["Validate matching application PDB identities"],
+        ruleId: null,
+      },
+      evidence: [
+        {
+          id: "exception",
+          command: ".exr -1",
+          status: "present",
+          text: "ExceptionCode: c0000005\n<script>rich</script>",
+          truncated: false,
+          error: null,
+        },
+        {
+          id: "instruction",
+          command: "u @$ip L0n16",
+          status: "partial",
+          text: "mov rax, qword ptr [rcx]",
+          truncated: true,
+          error: null,
+        },
+      ],
+      completeness: { omissions: [], truncated: false },
+    };
+    const reportJson = JSON.stringify(report);
+    fake.setQueryResponder(ANALYSES_PATH, () => ({
+      analyses: [
+        analysisReportFixture({
+          analysisId,
+          summary,
+          name: "dump-analyzer",
+          version: "0.2.0",
+          kind: "triage",
+          facts: {
+            schemaVersion: 2,
+            reportId,
+            reportDigest,
+            exceptionCode: "0xc0000005",
+            frameCount: 2,
+            causeStatus: "unknown",
+          },
+        }),
+      ],
+    }));
+    fake.setQueryResponder(richPath(analysisId), () => {
+      const rich: RichAnalysisReport = {
+        ...analysisReportFixture({
+          analysisId,
+          summary,
+          name: "dump-analyzer",
+          version: "0.2.0",
+          kind: "triage",
+          facts: {
+            schemaVersion: 2,
+            reportId,
+            reportDigest,
+            exceptionCode: "0xc0000005",
+            frameCount: 2,
+            causeStatus: "unknown",
+          },
+        }),
+        reportJson,
+        reportDigest,
+      };
+      return rich;
+    });
+    const user = userEvent.setup();
+    renderReadyDump(fake);
+
+    await user.click(await screen.findByRole("button", { name: "View rich report" }));
+    const richRoot = (await screen.findByRole("heading", { name: "Rich report" })).closest(".analysis-rich");
+    expect(richRoot).not.toBeNull();
+    const rich = within(richRoot as HTMLElement);
+
+    expect(rich.getByText(/Schema 2/)).toBeTruthy();
+    expect(rich.getByText(reportId)).toBeTruthy();
+    expect(rich.getByRole("heading", { name: "Root cause" })).toBeTruthy();
+    expect(rich.getByText(conclusion)).toBeTruthy();
+    expect(rich.getByText("Immediate mechanism")).toBeTruthy();
+    expect(rich.getByText("Confirmed")).toBeTruthy();
+    expect(rich.getByText(mechanism)).toBeTruthy();
+    expect(rich.getByText("Hypothesis 1")).toBeTruthy();
+    expect(rich.getByText(/A caller passed a null object/)).toBeTruthy();
+    expect(rich.getByText("caller source")).toBeTruthy();
+    expect(rich.getByText("Reproduce under a debugger")).toBeTruthy();
+    expect(rich.getByText("Source tracing the faulting state back to its origin")).toBeTruthy();
+    expect(rich.getByText("Validate matching application PDB identities")).toBeTruthy();
+
+    expect(rich.getByRole("heading", { name: "Exception" })).toBeTruthy();
+    expect(rich.getByText(/Read at/)).toBeTruthy();
+    expect(rich.getAllByText("0x0").length).toBeGreaterThan(0);
+    expect(rich.queryByText("0xc0000005")).toBeNull();
+
+    expect(rich.getByRole("heading", { name: "Fault context" })).toBeTruthy();
+    expect(rich.getByText("Exception context")).toBeTruthy();
+    const disassembly = rich.getByText("mov     rax,qword ptr [rcx]", { collapseWhitespace: false });
+    expect(disassembly.tagName).toBe("PRE");
+    expect(rich.getByText("488b01")).toBeTruthy();
+    const registerNames = [...richRoot!.querySelectorAll(".analysis-register-name")].map((node) => node.textContent);
+    expect(registerNames).toEqual(["rax", "rbx", "rcx", "rbp", "rsp", "rip"]);
+
+    expect(rich.getByRole("heading", { name: "Stack" })).toBeTruthy();
+    expect(rich.getByText(/electron!<b>CrashHandler<\/b>\+0x41/)).toBeTruthy();
+    expect(rich.getByText("C:\\src\\crash.cc:42")).toBeTruthy();
+    expect(rich.getByText(/KERNEL32!BaseThreadInitThunk\+0x17/)).toBeTruthy();
+    expect(rich.getAllByText("Exports only").length).toBeGreaterThan(0);
+    expect(rich.getByText("Frame 2 was not symbolicated")).toBeTruthy();
+    expect(rich.queryByText(/^2 frames/)).toBeNull();
+
+    expect(rich.getByRole("heading", { name: "Modules" })).toBeTruthy();
+    expect(rich.getByText("C:\\symcache\\electron.pdb")).toBeTruthy();
+    expect(rich.getAllByText(/1\.2 MiB/).length).toBeGreaterThan(0);
+    expect(rich.getAllByText(/2025-09-11 04:19:39 UTC/).length).toBeGreaterThan(0);
+    expect(rich.getAllByText("01234567-89ab-cdef-0123-456789abcdef")).toHaveLength(2);
+    expect(rich.getAllByText(/age 1/).length).toBeGreaterThan(0);
+    expect(rich.getAllByText(/age 2/).length).toBeGreaterThan(0);
+    expect(rich.getByText("Mismatched")).toBeTruthy();
+    expect(rich.getByText("Debugger PDB labels alone are unverified")).toBeTruthy();
+
+    expect(rich.getByRole("heading", { name: "Evidence" })).toBeTruthy();
+    expect(rich.getByText(".exr -1")).toBeTruthy();
+    expect(rich.getByText("Excerpt truncated")).toBeTruthy();
+    const evidencePre = rich.getByText(/<script>rich<\/script>/);
+    expect(evidencePre.tagName).toBe("PRE");
+    expect(evidencePre.querySelector("script")).toBeNull();
+
+    expect(rich.getByRole("heading", { name: "Provenance" })).toBeTruthy();
+    expect(rich.getByText("cdb-ssh")).toBeTruthy();
+    expect(rich.getByText("64-bit")).toBeTruthy();
+    expect(rich.getByText("deterministic-cdb-v2.1")).toBeTruthy();
+    expect(rich.getByText(/Windows Debugger Version 10\.0\.29617\.1000/)).toBeTruthy();
+
+    expect(rich.getByRole("heading", { name: "Completeness" })).toBeTruthy();
+    expect(rich.getByText("Not truncated")).toBeTruthy();
+    expect(rich.getByText("No omissions recorded.")).toBeTruthy();
+
+    expect(rich.queryByText(summary)).toBeNull();
+    expect(rich.queryByText("dump-analyzer 0.2.0")).toBeNull();
+    expect(rich.queryByText("triage")).toBeNull();
+    expect(rich.queryByText(reportDigest)).toBeNull();
+    expect(rich.queryByText("unknown")).toBeNull();
+    expect(screen.getAllByText(summary)).toHaveLength(1);
+    expect(screen.getAllByText("0xc0000005")).toHaveLength(1);
+    expect(screen.getAllByText(reportDigest)).toHaveLength(1);
+    expect(screen.getAllByText(reportId)).toHaveLength(2);
+
+    expect(richRoot?.querySelector("script")).toBeNull();
+    expect(richRoot?.querySelector("img")).toBeNull();
+    expect(richRoot?.querySelector("b")).toBeNull();
+    expect(richRoot?.querySelector("a")).toBeNull();
+    expect(richRoot?.innerHTML).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(richRoot?.innerHTML).toContain("&lt;b&gt;CrashHandler&lt;/b&gt;");
+    expect(richRoot?.innerHTML).toContain("&lt;img src=x onerror=alert(1)&gt;");
+
+    expect(rich.queryByLabelText("Raw report JSON")).toBeNull();
+    await user.click(rich.getByRole("button", { name: "Show raw JSON" }));
+    const raw = rich.getByLabelText("Raw report JSON");
+    expect(raw.tagName).toBe("PRE");
+    expect(raw.textContent).toContain('"reportId"');
+    expect(raw.textContent).toContain('"summary"');
+    expect(raw.textContent).toContain(summary);
+    expect(raw.textContent).toContain("0xc0000005");
+    expect(raw.textContent).toContain("dump-analyzer");
+    expect(raw.textContent).toContain('"schemaVersion": 2');
+    expect(screen.getByRole("heading", { name: "Rich report" })).toBeTruthy();
+    expect(screen.getByText(summary)).toBeTruthy();
+
+    await user.click(rich.getByRole("button", { name: "Hide raw JSON" }));
+    expect(rich.queryByLabelText("Raw report JSON")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View rich report" })).toBeNull();
+    expect(fake.mutationCalls).toHaveLength(0);
+  });
+
+  it("describes empty captures and a truncated report without dropping the raw document", async () => {
+    const fake = new OperatorFakeHttpClient();
+    const analysisId = "analysis-v2-empty";
+    const reportId = `r2_${"ab".repeat(32)}`;
+    const reportJson = JSON.stringify({
+      schemaVersion: 2,
+      reportId,
+      stack: { threadId: null, status: "unavailable", frames: [], limitations: ["Synthetic fixture carries no stack"] },
+      symbols: { modules: [], limitations: [] },
+      evidence: [
+        { id: "stack", command: "kn", status: "failed", text: "", truncated: false, error: "timed out <script>" },
+      ],
+      completeness: { omissions: ["stack excerpt", "<b>omit</b>"], truncated: true },
+    });
+    fake.setQueryResponder(ANALYSES_PATH, () => ({
+      analyses: [
+        analysisReportFixture({
+          analysisId,
+          summary: "Empty sections stay structured",
+          facts: { schemaVersion: 2, reportId, reportDigest: "33".repeat(32) },
+        }),
+      ],
+    }));
+    fake.setQueryResponder(richPath(analysisId), () => ({
+      ...analysisReportFixture({
+        analysisId,
+        summary: "Empty sections stay structured",
+        facts: { schemaVersion: 2, reportId, reportDigest: "33".repeat(32) },
+      }),
+      reportJson,
+      reportDigest: "33".repeat(32),
+    }));
+    const user = userEvent.setup();
+    renderReadyDump(fake);
+
+    await user.click(await screen.findByRole("button", { name: "View rich report" }));
+    expect(await screen.findByText("No stack frames recorded.")).toBeTruthy();
+    expect(screen.getByText("No modules recorded.")).toBeTruthy();
+    expect(screen.getByText("Synthetic fixture carries no stack")).toBeTruthy();
+    expect(screen.getByText("Unavailable")).toBeTruthy();
+    expect(screen.getByText("Failed")).toBeTruthy();
+    expect(screen.getByText("timed out <script>")).toBeTruthy();
+    expect(screen.getByText("Truncated")).toBeTruthy();
+    expect(screen.getByText("<b>omit</b>").querySelector("b")).toBeNull();
+    expect(document.querySelector(".analysis-rich")?.querySelector("script")).toBeNull();
+    expect(document.querySelector(".analysis-rich")?.querySelector("b")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show raw JSON" }));
+    expect(screen.getByLabelText("Raw report JSON").textContent).toContain('"omissions"');
   });
 
   it("keeps the compact row when the rich report cannot be read", async () => {
