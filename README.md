@@ -282,6 +282,53 @@ separately from the SQLite file. Do not place either secret in version control.
 See `src/main.ts` for validated optional environment settings controlling the
 listen address, upload concurrency, retry queue, and retention scheduler.
 
+`DUMP_LEDGER_GRANT_KEY`, `DUMP_LEDGER_SETUP_TOKEN`, and
+`DUMP_LEDGER_OPERATOR_PASSWORD_HASH` also accept a mounted file through the
+corresponding `_FILE` variable. For example, set
+`DUMP_LEDGER_GRANT_KEY_FILE=/run/secrets/grant_key` instead of placing the key
+directly in the environment. The direct and `_FILE` forms are mutually
+exclusive. File values are trimmed to accommodate the newline emitted by the
+secret generators; empty files fail startup.
+
+## Run with Podman
+
+The OCI production image builds the React UI and backend without the MBT
+sources or local MirrorECMA checkout. Its final stage contains only production
+dependencies. Use Podman 4.9 or newer with native secrets and healthchecks.
+
+Generate the local secret material, then build with Podman:
+
+```sh
+umask 077
+pnpm run --silent generate:grant-key > secrets/grant_key
+pnpm run --silent generate:setup-token > secrets/setup_token
+podman build --file Containerfile --tag localhost/dump-ledger:local .
+```
+
+Follow [`docs/podman-deployment.md`](docs/podman-deployment.md) for the complete
+first-boot and upgrade commands. It creates one pod containing DumpLedger and
+Caddy, native Podman secrets, a persistent `dump-ledger-data` volume, and only
+proxy-published ports. DumpLedger itself remains on loopback.
+
+The default local endpoint is `https://localhost:8443`. Keep exactly one active
+application container writing to the data volume. The grant key must remain
+stable and be backed up separately. `/health` provides liveness only; a
+coordinated SQLite-plus-vault backup and tested restore remain necessary before
+calling the deployment a production release.
+
+## Deploy to Kubernetes
+
+Kustomize manifests under `deploy/k8s/` provide a single-replica StatefulSet
+with the application and Caddy in one pod, three retained PVCs, mounted
+Kubernetes Secrets, startup/readiness/liveness probes, and local or public
+overlays. Build and publish the OCI image with Podman; no additional container
+tooling is required.
+
+See [`docs/kubernetes-deployment.md`](docs/kubernetes-deployment.md) for secret
+creation, first boot, setup-secret removal, registry configuration, and the
+exact `kubectl apply -k` commands. The public overlay uses a LoadBalancer; the
+local overlay uses `kubectl port-forward` at `https://localhost:8443`.
+
 ## Formal checks
 
 With the TLA+ tools installed:

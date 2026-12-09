@@ -6,6 +6,7 @@ import { parseAnalyzerTokenHash } from "./auth/analyzer-token.js";
 import { parseIngestTokenHash } from "./auth/ingest-token.js";
 import { parseWebhookAdminTokenHash } from "./auth/webhook-admin-token.js";
 import { initializeIdentity, pruneSecurityEvents, securityEventRetentionDays } from "./auth/bootstrap.js";
+import { configuredSecret, requiredConfiguredSecret } from "./config/secrets.js";
 import { createDumpLedgerEngine } from "./engine/dump-ledger-engine.js";
 import { EngineHttpApplication } from "./http/application.js";
 import { PeriodicRuntimeJob } from "./http/runtime-jobs.js";
@@ -22,14 +23,8 @@ import { TransferManager } from "./transfer/manager.js";
 import { FilesystemVault } from "./vault/filesystem-vault.js";
 import { WebhookDispatcher } from "./webhooks/dispatcher.js";
 
-function requiredEnvironment(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value.length === 0) throw new Error(`${name} is required`);
-  return value;
-}
-
 function grantKey(): Buffer {
-  const encoded = requiredEnvironment("DUMP_LEDGER_GRANT_KEY");
+  const encoded = requiredConfiguredSecret("DUMP_LEDGER_GRANT_KEY");
   if (!/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error("DUMP_LEDGER_GRANT_KEY must be unpadded base64url");
   const key = Buffer.from(encoded, "base64url");
   if (key.toString("base64url") !== encoded) throw new Error("DUMP_LEDGER_GRANT_KEY must use canonical base64url encoding");
@@ -46,7 +41,7 @@ function positiveIntegerEnvironment(name: string, fallback: number): number {
 export async function main(): Promise<void> {
   const dataRoot = resolve(process.env.DUMP_LEDGER_DATA_DIR ?? "data");
   const configuredGrantKey = grantKey();
-  const legacyPasswordHash = process.env.DUMP_LEDGER_OPERATOR_PASSWORD_HASH;
+  const legacyPasswordHash = configuredSecret("DUMP_LEDGER_OPERATOR_PASSWORD_HASH");
   const securityRetentionDays = securityEventRetentionDays(process.env.DUMP_LEDGER_SECURITY_EVENT_RETENTION_DAYS);
   // Optional CI symbol-ingest token (docs/security-model.md): unset or empty
   // disables token auth entirely; a malformed digest fails boot fast.
@@ -109,7 +104,7 @@ export async function main(): Promise<void> {
       dataRoot,
       legacyPasswordHash,
       allowLegacyImport: process.env.DUMP_LEDGER_IMPORT_LEGACY_OPERATOR === "true",
-      setupToken: process.env.DUMP_LEDGER_SETUP_TOKEN,
+      setupToken: configuredSecret("DUMP_LEDGER_SETUP_TOKEN"),
       probe: engine,
       interactiveTerminal: process.stdout.isTTY === true,
       secureCookies: https,

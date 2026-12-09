@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: dump-ledger
+spec:
+  template:
+    spec:
+      containers:
+        - name: app
+          env:
+            - name: DUMP_LEDGER_SETUP_TOKEN_FILE
+              value: /run/secrets/dump_ledger_setup_token
+          volumeMounts:
+            - name: setup-token
+              mountPath: /run/secrets/dump_ledger_setup_token
+              subPath: dump_ledger_setup_token
+              readOnly: true
+      volumes:
+        - name: setup-token
+          secret:
+            secretName: dump-ledger-setup-token
+            defaultMode: 0444
+            items:
+              - key: setup_token
+                path: dump_ledger_setup_token

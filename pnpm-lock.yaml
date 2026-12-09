@@ -17,9 +17,6 @@ importers:
       fastify:
         specifier: 5.12.3
         version: 5.12.3
-      mirrorecma:
-        specifier: link:../MirrorECMA
-        version: link:../MirrorECMA
     devDependencies:
       '@playwright/test':
         specifier: 1.63.0
@@ -30,6 +27,9 @@ importers:
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
+      mirrorecma:
+        specifier: link:../MirrorECMA
+        version: link:../MirrorECMA
       typescript:
         specifier: 7.0.2
         version: 7.0.2

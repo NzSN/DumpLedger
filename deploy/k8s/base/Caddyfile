@@ -1,0 +1,16 @@
+# Shared by the Podman sidecar and the Kubernetes ConfigMap.
+{
+	admin off
+}
+
+{$DUMP_LEDGER_SITE_ADDRESS:https://localhost:8443} {
+	encode zstd gzip
+
+	# Do not enable access logs here: grant URLs and dump metadata are sensitive.
+	reverse_proxy 127.0.0.1:4080 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-For {remote_host}
+	}
+}

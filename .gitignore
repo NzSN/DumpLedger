@@ -1,5 +1,8 @@
 # Runtime data and secrets
 /data/
+/.env
+/secrets/*
+!/secrets/README.md
 
 # TLA+ checker output
 /_apalache-out/

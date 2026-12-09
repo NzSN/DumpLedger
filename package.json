@@ -9,6 +9,7 @@
   "packageManager": "pnpm@11.5.1",
   "scripts": {
     "build": "pnpm run build:contracts && pnpm run build:web && tsc -p tsconfig.json",
+    "build:production": "pnpm run build:contracts && pnpm run build:web && tsc -p tsconfig.production.json",
     "build:contracts": "pnpm --filter @dump-ledger/http-contracts build",
     "check:model-interface": "bash tools/check-model-interface.sh",
     "dev:contracts": "pnpm --filter @dump-ledger/http-contracts dev",
@@ -36,13 +37,13 @@
   "dependencies": {
     "@dump-ledger/http-contracts": "workspace:*",
     "better-sqlite3": "13.0.3",
-    "fastify": "5.12.3",
-    "mirrorecma": "link:../MirrorECMA"
+    "fastify": "5.12.3"
   },
   "devDependencies": {
     "@types/better-sqlite3": "7.6.13",
     "@types/node": "24.10.1",
     "typescript": "7.0.2",
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "mirrorecma": "link:../MirrorECMA"
   }
 }
