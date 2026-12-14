@@ -329,6 +329,11 @@ creation, first boot, setup-secret removal, registry configuration, and the
 exact `kubectl apply -k` commands. The public overlay uses a LoadBalancer; the
 local overlay uses `kubectl port-forward` at `https://localhost:8443`.
 
+A Windows Server 2025 node cannot run this Linux image or `caddy:2-alpine`.
+[`docs/windows-container.md`](docs/windows-container.md) is the separate
+Server Core build (`Containerfile.windows` and `Containerfile.windows-caddy`).
+It does not change the Linux image or the manifests under `deploy/k8s/`.
+
 ## Formal checks
 
 With the TLA+ tools installed:

@@ -23,6 +23,10 @@ dump and symbol vaults, staging, and exports all persist beneath the single
 - Node.js 24 and pnpm on the build host for the one-time secret generators.
 - Ports 8080 and 8443 available for the local configuration.
 
+This Podman layout builds the Linux image in `Containerfile`. Windows Server
+containers are a separate build, documented in
+[`windows-container.md`](windows-container.md).
+
 The application image is built directly by Podman from `Containerfile`. Pin
 image digests for an actual production rollout rather than mutable tags.
 

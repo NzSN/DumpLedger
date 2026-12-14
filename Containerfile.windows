@@ -1,0 +1,147 @@
+# escape=`
+# Windows Server container image for DumpLedger.
+#
+# Build this on Windows Server 2025 (process isolation). A Linux daemon cannot
+# build or run it. The Linux image remains Containerfile (node:24-bookworm-slim).
+#
+# Official Node images on Docker Hub are Linux-only; there is no
+# node:24-windowsservercore tag. Node.js 24 is installed from the official
+# win-x64 zip onto mcr.microsoft.com/windows/servercore:ltsc2025, whose OS
+# version is 10.0.26100 and can run with process isolation on Windows Server
+# 2025. Kubernetes does not support Hyper-V isolation, so an LTSC 2022 base
+# is not a substitute.
+#
+# Nano Server is not used. node.exe imports USER32, SHELL32, WINMM, dbghelp,
+# and other libraries that are outside the Nano Server API surface. Server
+# Core contains them. The Node zip ships no separate CRT DLL.
+#
+# better-sqlite3 13.0.3 is N-API and publishes prebuilds/win32-x64.node inside
+# the package (KERNEL32.dll only, no install script). The image does not
+# install Visual Studio or Python. The smoke test fails the build if that
+# prebuild does not load.
+
+ARG WINDOWS_BASE=mcr.microsoft.com/windows/servercore:ltsc2025
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256=97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc
+
+FROM ${WINDOWS_BASE} AS nodebase
+
+ARG NODE_VERSION
+ARG NODE_SHA256
+
+SHELL ["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+
+RUN New-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force | Out-Null ; `
+    curl.exe -fsSL -o C:\node.zip "https://nodejs.org/dist/v$env:NODE_VERSION/node-v$env:NODE_VERSION-win-x64.zip" ; `
+    if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" } ; `
+    $actual = (Get-FileHash -Algorithm SHA256 C:\node.zip).Hash ; `
+    if ($actual.ToUpperInvariant() -ne $env:NODE_SHA256.ToUpperInvariant()) { throw "node zip checksum mismatch: $actual" } ; `
+    New-Item -ItemType Directory -Force -Path C:\nodejs | Out-Null ; `
+    tar.exe -xf C:\node.zip -C C:\nodejs --strip-components=1 ; `
+    if ($LASTEXITCODE -ne 0) { throw "tar failed with exit $LASTEXITCODE" } ; `
+    Remove-Item C:\node.zip
+
+ENV PATH="C:\nodejs;C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+
+RUN $version = (node -p "process.versions.node").Trim() ; `
+    if ($LASTEXITCODE -ne 0) { throw "node failed to start with exit $LASTEXITCODE" } ; `
+    if ($version -notlike '24.*') { throw "Node >=24 <25 is required, got $version" }
+
+FROM nodebase AS build
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 `
+    CI=true `
+    npm_config_node_linker=hoisted `
+    npm_config_package_import_method=copy
+
+WORKDIR C:\app
+
+COPY . .
+# MirrorECMA is a local MBT-only link and is not part of the production image.
+# The workspace does not set inject-workspace-packages, so pnpm deploy needs
+# --legacy. --prod is before the subcommand, matching pnpm's deploy CLI.
+RUN npm pkg delete devDependencies.mirrorecma ; `
+    if ($LASTEXITCODE -ne 0) { throw "npm pkg delete failed with exit $LASTEXITCODE" } ; `
+    corepack enable ; `
+    if ($LASTEXITCODE -ne 0) { throw "corepack enable failed with exit $LASTEXITCODE" } ; `
+    corepack prepare pnpm@11.5.1 --activate ; `
+    if ($LASTEXITCODE -ne 0) { throw "corepack prepare failed with exit $LASTEXITCODE" } ; `
+    pnpm install --no-frozen-lockfile ; `
+    if ($LASTEXITCODE -ne 0) { throw "pnpm install failed with exit $LASTEXITCODE" } ; `
+    pnpm run build:production ; `
+    if ($LASTEXITCODE -ne 0) { throw "pnpm run build:production failed with exit $LASTEXITCODE" } ; `
+    pnpm --filter dump-ledger --prod deploy --legacy C:\out ; `
+    if ($LASTEXITCODE -ne 0) { throw "pnpm deploy failed with exit $LASTEXITCODE" }
+
+# pnpm deploy follows npm pack rules. The root package gitignores /dist, so
+# copy the production build in explicitly. Replace the workspace package with
+# a real directory: a junction would not survive the runtime COPY.
+RUN $dest = 'C:\out\node_modules\@dump-ledger\http-contracts' ; `
+    New-Item -ItemType Directory -Force -Path 'C:\out\node_modules\@dump-ledger' | Out-Null ; `
+    if (Test-Path -LiteralPath $dest) { `
+      $item = Get-Item -LiteralPath $dest -Force ; `
+      if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { `
+        cmd.exe /c ('rmdir "' + $dest + '"') ; `
+        if ($LASTEXITCODE -ne 0) { throw "rmdir of contracts link failed with exit $LASTEXITCODE" } `
+      } else { `
+        Remove-Item -LiteralPath $dest -Recurse -Force `
+      } `
+    } ; `
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null ; `
+    Copy-Item -LiteralPath C:\app\packages\http-contracts\package.json -Destination (Join-Path $dest 'package.json') ; `
+    Copy-Item -LiteralPath C:\app\packages\http-contracts\dist -Destination (Join-Path $dest 'dist') -Recurse ; `
+    if (Test-Path -LiteralPath C:\out\dist) { `
+      $distItem = Get-Item -LiteralPath C:\out\dist -Force ; `
+      if ($distItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'C:\out\dist is a reparse point' } ; `
+      Remove-Item -LiteralPath C:\out\dist -Recurse -Force `
+    } ; `
+    Copy-Item -LiteralPath C:\app\dist -Destination C:\out\dist -Recurse ; `
+    if (Test-Path -LiteralPath C:\out\.git) { Remove-Item -LiteralPath C:\out\.git -Recurse -Force } ; `
+    foreach ($forbidden in @('C:\out\.env', 'C:\out\secrets')) { `
+      if (Test-Path -LiteralPath $forbidden) { throw "deploy output contains $forbidden" } `
+    }
+
+WORKDIR C:\out
+RUN node -e "const path = require('node:path'); const root = path.resolve('C:/out').toLowerCase() + path.sep; for (const name of ['better-sqlite3', '@dump-ledger/http-contracts']) { const resolved = require.resolve(name); if (!resolved.toLowerCase().startsWith(root)) throw new Error(name + ' resolved outside C:\\out: ' + resolved); } const Database = require('better-sqlite3'); const db = new Database(':memory:'); if (db.prepare('select 1 as ok').get().ok !== 1) throw new Error('sqlite probe failed'); db.close();" ; `
+    if ($LASTEXITCODE -ne 0) { throw "deploy tree probe failed with exit $LASTEXITCODE" } ; `
+    node --input-type=module -e "await import('@dump-ledger/http-contracts')" ; `
+    if ($LASTEXITCODE -ne 0) { throw "http-contracts import failed with exit $LASTEXITCODE" }
+
+FROM nodebase AS runtime
+
+ENV NODE_ENV=production `
+    DUMP_LEDGER_DATA_DIR=C:\data `
+    DUMP_LEDGER_HOST=127.0.0.1 `
+    DUMP_LEDGER_PORT=4080
+
+WORKDIR C:\app
+
+COPY --from=build C:/out/ C:/app/
+
+# S-1-5-93-2 is the well-known SID of ContainerUser.
+RUN New-Item -ItemType Directory -Force -Path C:\data, C:\secrets, C:\Users\ContainerUser\AppData\Local\Temp | Out-Null ; `
+    icacls C:\app /grant '*S-1-5-93-2:(OI)(CI)RX' /T ; `
+    if ($LASTEXITCODE -ne 0) { throw "icacls app failed with exit $LASTEXITCODE" } ; `
+    icacls C:\nodejs /grant '*S-1-5-93-2:(OI)(CI)RX' /T ; `
+    if ($LASTEXITCODE -ne 0) { throw "icacls nodejs failed with exit $LASTEXITCODE" } ; `
+    icacls C:\data /grant '*S-1-5-93-2:(OI)(CI)M' /T ; `
+    if ($LASTEXITCODE -ne 0) { throw "icacls data failed with exit $LASTEXITCODE" } ; `
+    icacls C:\secrets /grant '*S-1-5-93-2:(OI)(CI)RX' /T ; `
+    if ($LASTEXITCODE -ne 0) { throw "icacls secrets failed with exit $LASTEXITCODE" } ; `
+    icacls C:\Users\ContainerUser /grant '*S-1-5-93-2:(OI)(CI)M' /T ; `
+    if ($LASTEXITCODE -ne 0) { throw "icacls profile failed with exit $LASTEXITCODE" }
+
+USER ContainerUser
+
+RUN node -e "const fs = require('node:fs'); const path = require('node:path'); const Database = require('better-sqlite3'); const db = new Database(':memory:'); if (db.prepare('select 1 as ok').get().ok !== 1) throw new Error('sqlite probe failed'); db.close(); const probe = path.join(process.env.DUMP_LEDGER_DATA_DIR, 'probe'); fs.mkdirSync(probe, {recursive:true}); fs.rmSync(probe, {recursive:true});" ; `
+    if ($LASTEXITCODE -ne 0) { throw "runtime better-sqlite3 probe failed with exit $LASTEXITCODE" } ; `
+    node --input-type=module -e "await import('@dump-ledger/http-contracts')" ; `
+    if ($LASTEXITCODE -ne 0) { throw "runtime http-contracts import failed with exit $LASTEXITCODE" }
+
+VOLUME C:\data
+EXPOSE 4080
+STOPSIGNAL SIGTERM
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:4080/health').then(response => { if (!response.ok) throw new Error('unhealthy'); }).catch(() => process.exit(1))"]
+
+CMD ["node", "dist/src/main.js"]

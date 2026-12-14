@@ -195,3 +195,11 @@ application container because the health socket is intentionally confined to
 pod loopback rather than the pod IP. A coordinated SQLite-plus-vault backup and
 tested restore remain required; a SQLite copy or PVC snapshot alone is not
 automatically a consistent DumpLedger backup.
+
+## Windows Server containers
+
+The manifests in this directory run Linux images (`Containerfile` and
+`caddy:2-alpine`). A Windows node cannot start those images. The Windows
+Server 2025 build is `Containerfile.windows` plus `Containerfile.windows-caddy`,
+documented in [`windows-container.md`](windows-container.md). Nothing on this
+page applies that build, and the Linux overlays are unchanged.
