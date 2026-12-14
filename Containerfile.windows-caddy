@@ -1,0 +1,60 @@
+# escape=`
+# Windows Server container for the DumpLedger Caddy sidecar.
+#
+# caddy:2-alpine is a Linux image and cannot run on a Windows node. Caddy
+# publishes a Windows amd64 executable, not a Windows container image. This
+# file packages Caddy 2.11.9 on Server Core ltsc2025.
+#
+# caddy.exe's import table is kernel32.dll only. The Go runtime also names
+# user32.dll, winmm.dll, shell32.dll, crypt32.dll, and others for LoadLibrary.
+# Those exist on Server Core and do not exist on Nano Server, so this image
+# uses the same OS base as Containerfile.windows. Kubernetes process isolation
+# requires that OS build (10.0.26100), not LTSC 2022.
+#
+# The process runs as ContainerAdministrator, the same effective privilege the
+# Linux sidecar has (root, so it can bind ports 80 and 443). Dropping it to
+# ContainerUser was not tested.
+#
+# The SHA-256 pin was computed from the official GitHub release asset.
+# caddy_2.11.9_checksums.txt publishes SHA-512 for that zip:
+# 98753d5d42650383d00619ac70917a217141f9e92314185bf6c1b8b439cfcfdf8393da0ebb4675c8cb3b23d29a19aabe99dc5aca64fa1bfc3a1ba22509b06871
+
+ARG WINDOWS_BASE=mcr.microsoft.com/windows/servercore:ltsc2025
+ARG CADDY_VERSION=2.11.9
+ARG CADDY_SHA256=ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472
+
+FROM ${WINDOWS_BASE}
+
+ARG CADDY_VERSION
+ARG CADDY_SHA256
+
+SHELL ["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+
+ENV PATH="C:\caddy;C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0" `
+    XDG_DATA_HOME=C:\caddy-data `
+    XDG_CONFIG_HOME=C:\caddy-config
+
+WORKDIR C:\caddy
+
+RUN curl.exe -fsSL -o C:\caddy.zip ("https://github.com/caddyserver/caddy/releases/download/v" + $env:CADDY_VERSION + "/caddy_" + $env:CADDY_VERSION + "_windows_amd64.zip") ; `
+    if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" } ; `
+    $actual = (Get-FileHash -Algorithm SHA256 C:\caddy.zip).Hash ; `
+    if ($actual.ToUpperInvariant() -ne $env:CADDY_SHA256.ToUpperInvariant()) { throw "caddy zip checksum mismatch: $actual" } ; `
+    tar.exe -xf C:\caddy.zip -C C:\caddy ; `
+    if ($LASTEXITCODE -ne 0) { throw "tar failed with exit $LASTEXITCODE" } ; `
+    Remove-Item C:\caddy.zip ; `
+    if (-not (Test-Path C:\caddy\caddy.exe)) { throw 'caddy.exe missing after extract' }
+
+COPY deploy/k8s/base/Caddyfile C:/caddy/Caddyfile
+
+RUN C:\caddy\caddy.exe version ; `
+    if ($LASTEXITCODE -ne 0) { throw "caddy version failed with exit $LASTEXITCODE" } ; `
+    C:\caddy\caddy.exe validate --config C:\caddy\Caddyfile --adapter caddyfile ; `
+    if ($LASTEXITCODE -ne 0) { throw "caddy validate failed with exit $LASTEXITCODE" } ; `
+    New-Item -ItemType Directory -Force -Path C:\caddy-data, C:\caddy-config | Out-Null
+
+VOLUME ["C:/caddy-data", "C:/caddy-config"]
+EXPOSE 80 443 8443
+STOPSIGNAL SIGTERM
+
+CMD ["C:\\caddy\\caddy.exe", "run", "--config", "C:\\caddy\\Caddyfile", "--adapter", "caddyfile"]
