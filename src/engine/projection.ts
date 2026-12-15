@@ -1,6 +1,7 @@
 import type { StableError } from "../domain/errors.js";
 import type { AnalysisId, AuditEventId, CaseId, CustomerId, DumpId, GrantId, SymbolArtifactId } from "../domain/ids.js";
 import type { BlobState, CaseStatus, CoverageKind, DumpPhase, SymbolArtifactKind, TokenState, ValidationState } from "../domain/lifecycle.js";
+import type { ArchiveTrigger, DumpDisposition, LastUsedReason, SymbolServingState } from "../domain/retention.js";
 import type { AnalysisOutcome, LifecycleAction } from "./commands.js";
 
 export interface CustomerProjection { readonly customerId: CustomerId; readonly displayName: string; readonly createdAt: string; readonly customerNo: number }
@@ -13,6 +14,9 @@ export interface DumpProjection {
   readonly inspectionError: string | null; readonly inspectionFacts: Readonly<Record<string, unknown>> | null;
   readonly receivedAt: string; readonly availableAt: string | null;
   readonly purgeAt: string | null; readonly purgedAt: string | null;
+  readonly lastUsedAt: string | null; readonly lastUsedReason: LastUsedReason | null;
+  readonly disposition: DumpDisposition | null;
+  readonly archiveTrigger: ArchiveTrigger | null; readonly archivedAt: string | null;
 }
 /** Any stored symbol artifact (docs/symbols-design.md, milestone 3): a `pdb`
  * artifact resolves by its debug identity, an `exe` (EXE/DLL image) by its
@@ -32,6 +36,9 @@ export interface StoredSymbolArtifact {
   readonly version: string | null;
   readonly arch: string | null;
   readonly createdAt: string;
+  readonly lastUsedAt: string | null; readonly lastUsedReason: LastUsedReason | null;
+  readonly servingState: SymbolServingState;
+  readonly archiveTrigger: ArchiveTrigger | null; readonly archivedAt: string | null;
 }
 /**
  * One immutable analysis report (docs/analyzer-integration-design.md, "Analysis

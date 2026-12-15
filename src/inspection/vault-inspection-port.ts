@@ -72,6 +72,7 @@ function serializeFacts(facts: MinidumpFacts): Readonly<Record<string, unknown>>
             timestamp: module.timestamp,
             ...(module.debugFile === undefined ? {} : { debugFile: module.debugFile }),
             ...(module.debugId === undefined ? {} : { debugId: module.debugId }),
+            ...(module.cvRecord === undefined ? {} : { cvRecord: module.cvRecord }),
           })),
         }),
   };

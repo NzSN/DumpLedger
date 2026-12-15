@@ -198,12 +198,14 @@ IssueTokenI(t) ==
   /\ tokenState' = [tokenState EXCEPT ![t] = "issued"]
   /\ action_taken' = "IssueToken"
   /\ parameters' = [case |-> 0, token |-> t, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase, blobState,
                  digestRecorded, validation, coverage, downloadable, symbolRegistered, bundle,
                  done, tokDone, fingerprintMatches, custDone, caseDone,
                  wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 BeginUploadI(t, d) ==
   /\ t \in Tokens
@@ -238,11 +240,13 @@ BeginUploadI(t, d) ==
   /\ blobState' = [blobState EXCEPT ![d] = "staging"]
   /\ action_taken' = "BeginUpload"
   /\ parameters' = [case |-> 0, token |-> t, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, bundle, done, tokDone, fingerprintMatches,
                  custDone, caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 SealUploadI(d) ==
   /\ d \in Dumps
@@ -252,11 +256,13 @@ SealUploadI(d) ==
   /\ digestRecorded' = digestRecorded \cup {d}
   /\ action_taken' = "SealUpload"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpCase, blobState,
                  validation, coverage, downloadable, symbolRegistered, bundle, done, tokDone,
                  fingerprintMatches, custDone, caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 PromoteI(d) ==
   /\ d \in Dumps
@@ -265,12 +271,14 @@ PromoteI(d) ==
   /\ blobState' = [blobState EXCEPT ![d] = "vault"]
   /\ action_taken' = "PromoteObject"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  digestRecorded, validation, coverage, downloadable, symbolRegistered, bundle,
                  done, tokDone, fingerprintMatches, custDone, caseDone,
                  wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 QuarantineI(d) ==
   /\ d \in Dumps
@@ -280,12 +288,14 @@ QuarantineI(d) ==
   /\ dumpPhase' = [dumpPhase EXCEPT ![d] = "quarantined"]
   /\ action_taken' = "MarkQuarantined"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpCase, blobState,
                  digestRecorded, validation, coverage, downloadable, symbolRegistered, bundle,
                  done, tokDone, fingerprintMatches, custDone, caseDone,
                  wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 AcceptI(d, kind) ==
   /\ d \in Dumps
@@ -297,12 +307,17 @@ AcceptI(d, kind) ==
   /\ validation' = [validation EXCEPT ![d] = "valid"]
   /\ coverage' = [coverage EXCEPT ![d] = kind]
   /\ downloadable' = downloadable \cup {d}
+  /\ dumpDisp' = [dumpDisp EXCEPT ![d] = "work_needed"]
+  /\ dumpUse' = [dumpUse EXCEPT ![d] = clock]
   /\ action_taken' = "AcceptDump"
-  /\ parameters' = [case |-> 0, token |-> 0, dump |-> d, kind |-> kind]
+  /\ parameters' = [case |-> 0, token |-> 0, dump |-> d, kind |-> kind,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpCase, blobState,
                  digestRecorded, symbolRegistered, bundle, done, tokDone,
                  fingerprintMatches, custDone, caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 dumpMode, pdbMode, clock, dumpDeadline, dumpTrigger,
+                 pdbPhase, pdbUse, pdbTrigger, symbolRefs>>
 
 RejectI(d) ==
   /\ d \in Dumps
@@ -310,13 +325,17 @@ RejectI(d) ==
   /\ blobState[d] = "vault"
   /\ dumpPhase' = [dumpPhase EXCEPT ![d] = "rejected"]
   /\ validation' = [validation EXCEPT ![d] = "invalid"]
+  /\ dumpUse' = [dumpUse EXCEPT ![d] = clock]
   /\ action_taken' = "RejectDump"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpCase, blobState,
                  digestRecorded, coverage, downloadable, symbolRegistered, bundle, done,
                  tokDone, fingerprintMatches, custDone, caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 dumpMode, pdbMode, clock, dumpDisp, dumpDeadline, dumpTrigger,
+                 pdbPhase, pdbUse, pdbTrigger, symbolRefs>>
 
 (* Retention: purging lands a deleted tombstone (association, digest,
    validation, and coverage survive). Exported tombstones are exactly what
@@ -328,11 +347,13 @@ BeginPurgeI(d) ==
   /\ downloadable' = downloadable \ {d}
   /\ action_taken' = "BeginPurge"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpCase, blobState,
                  digestRecorded, validation, coverage, symbolRegistered, bundle, done, tokDone,
                  fingerprintMatches, custDone, caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 FinishPurgeI(d) ==
   /\ d \in Dumps
@@ -341,12 +362,14 @@ FinishPurgeI(d) ==
   /\ blobState' = [blobState EXCEPT ![d] = "none"]
   /\ action_taken' = "FinishPurge"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpCase,
                  digestRecorded, validation, coverage, downloadable, symbolRegistered, bundle,
                  done, tokDone, fingerprintMatches, custDone, caseDone,
                  wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* SYMBOL INGEST/PURGE (base spec actions, same wire labels): the source
    instance must be able to register identities before an export can carry
@@ -358,26 +381,46 @@ FinishPurgeI(d) ==
    the requested operation reads them again. *)
 IngestSymbolI(m) ==
   /\ m \in Symbols
+  /\ pdbPhase[m] /= "archiving"
   /\ symbolRegistered' = symbolRegistered \cup {m}
+  /\ pdbPhase' = [pdbPhase EXCEPT ![m] = "live"]
+  /\ pdbUse' = IF pdbPhase[m] = "archived"
+               THEN [pdbUse EXCEPT ![m] = Max(pdbUse[m], clock)]
+               ELSE IF pdbPhase[m] = "absent"
+                    THEN [pdbUse EXCEPT ![m] = clock]
+                    ELSE pdbUse
+  /\ pdbTrigger' = IF pdbPhase[m] = "archived"
+                   THEN [pdbTrigger EXCEPT ![m] = "none"]
+                   ELSE pdbTrigger
   /\ action_taken' = "IngestSymbol"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> m,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, includeSymbols, bundleSymbols, bundle, done, tokDone,
-                 fingerprintMatches, custDone, caseDone, wiped>>
+                 fingerprintMatches, custDone, caseDone, wiped,
+                 dumpMode, pdbMode, clock, dumpDisp, dumpUse, dumpDeadline,
+                 dumpTrigger, symbolRefs>>
 
 PurgeSymbolI(m) ==
   /\ m \in Symbols
   /\ m \in symbolRegistered
   /\ symbolRegistered' = symbolRegistered \ {m}
+  /\ pdbPhase' = [pdbPhase EXCEPT ![m] = "absent"]
+  /\ pdbUse' = [pdbUse EXCEPT ![m] = 0]
+  /\ pdbTrigger' = [pdbTrigger EXCEPT ![m] = "none"]
+  /\ symbolRefs' = symbolRefs \ {RefOf(1, m), RefOf(2, m)}
   /\ action_taken' = "PurgeSymbol"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> m,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, includeSymbols, bundleSymbols, bundle, done, tokDone,
-                 fingerprintMatches, custDone, caseDone, wiped>>
+                 fingerprintMatches, custDone, caseDone, wiped,
+                 dumpMode, pdbMode, clock, dumpDisp, dumpUse, dumpDeadline,
+                 dumpTrigger>>
 
 (* EXPORT: selection partitions non-absent dumps by phase; any mid-copy race
    (vanishing bytes under a concurrent purge) aborts the whole export, so a
@@ -415,10 +458,12 @@ ExportStartRequest(flag, label) ==
   /\ tokDone' = {}
   /\ action_taken' = label
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
-                 downloadable, symbolRegistered, fingerprintMatches, wiped>>
+                 downloadable, symbolRegistered, fingerprintMatches, wiped,
+                 lruVars>>
 
 ExportStart ==
   \* the default request: includeSymbols absent/false
@@ -438,24 +483,28 @@ ExportSeal ==
   /\ bundle' = [bundle EXCEPT !.status = "sealed"]
   /\ action_taken' = "ExportSeal"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, done, tokDone, fingerprintMatches, custDone,
                  caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 ExportFail ==
   /\ bundle.status = "running"
   /\ bundle' = [bundle EXCEPT !.status = "failed"]
   /\ action_taken' = "ExportFail"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, done, tokDone, fingerprintMatches, custDone,
                  caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* External tampering between seal and import: exactly one promised dump's
    bytes are flipped (the e2e journey-2 shape). *)
@@ -465,12 +514,14 @@ TamperBundle(d) ==
   /\ bundle' = [bundle EXCEPT !.bad = d]
   /\ action_taken' = "TamperBundle"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, done, tokDone, fingerprintMatches, custDone,
                  caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 DeleteBundle ==
   /\ bundle.status \in {"sealed", "failed", "finished", "import-failed"}
@@ -484,11 +535,13 @@ DeleteBundle ==
         change; pre-wipe they are always empty anyway *)
   /\ action_taken' = "DeleteBundle"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, fingerprintMatches, done, tokDone, custDone,
-                 caseDone, wiped>>
+                 caseDone, wiped,
+                 lruVars>>
 
 (* A fresh target instance: the operator wipes or starts a new instance
    while the sealed bundle sits on disk -- the real deployment shape (the e2e
@@ -516,11 +569,21 @@ WipeInstance ==
   /\ done' = {}
   /\ tokDone' = {}
   /\ wiped' = TRUE
+  /\ dumpDisp' = <<"work_needed", "work_needed">>
+  /\ dumpUse' = <<0, 0>>
+  /\ dumpDeadline' = <<NoDeadline, NoDeadline>>
+  /\ dumpTrigger' = <<"none", "none">>
+  /\ pdbPhase' = <<"absent", "absent">>
+  /\ pdbUse' = <<0, 0>>
+  /\ pdbTrigger' = <<"none", "none">>
+  /\ symbolRefs' = {}
   /\ action_taken' = "WipeInstance"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, fingerprintMatches, bundle,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 dumpMode, pdbMode, clock>>
 
 (* IMPORT: gated by FreshLedger (the engine's empty-table guard), consumes a
    sealed bundle, and materializes dumps through the SAME lifecycle
@@ -535,11 +598,13 @@ ImportStart ==
   /\ caseDone' = {}
   /\ action_taken' = "ImportStart"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, fingerprintMatches, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* Entity rows travel in dependency order: customers before cases before
    grants before dumps. The guards here are the ledger's FK checks.
@@ -552,12 +617,14 @@ ImportCustomer(c) ==
   /\ custDone' = custDone \cup {c}
   /\ action_taken' = "ImportCustomer"
   /\ parameters' = [case |-> c, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, fingerprintMatches, bundle, caseDone, done,
                  tokDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* The imported case lands with its exported status (the real ImportCase
    preserves the source row's status column). *)
@@ -570,11 +637,13 @@ ImportCase(c) ==
   /\ caseDone' = caseDone \cup {c}
   /\ action_taken' = "ImportCase"
   /\ parameters' = [case |-> c, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase, blobState,
                  digestRecorded, validation, coverage, downloadable, symbolRegistered,
                  fingerprintMatches, bundle, custDone, done, tokDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* Grant import replays the exported row: the bundle only carries grants that
    existed at export (gstate[t] /= "unused"), the source state is preserved,
@@ -597,11 +666,13 @@ ImportTokens(t) ==
   /\ tokDone' = tokDone \cup {t}
   /\ action_taken' = "ImportTokens"
   /\ parameters' = [case |-> 0, token |-> t, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, dumpToken, dumpPhase, dumpCase, blobState,
                  digestRecorded, validation, coverage, downloadable, symbolRegistered, bundle,
                  done, fingerprintMatches, custDone, caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* Carried symbol identities register on the target through the same union
    semantics as the base IngestSymbol, i.e. the real importer's re-ingest
@@ -612,13 +683,31 @@ ImportTokens(t) ==
 ImportSymbols ==
   /\ bundle.status = "importing"
   /\ symbolRegistered' = symbolRegistered \cup bundleSymbols
+  /\ pdbPhase' = [pdbPhase EXCEPT
+                    ![1] = IF 1 \in bundleSymbols THEN "live" ELSE @,
+                    ![2] = IF 2 \in bundleSymbols THEN "live" ELSE @]
+  /\ pdbUse' = [pdbUse EXCEPT
+                  ![1] = IF 1 \notin bundleSymbols THEN @
+                         ELSE IF pdbPhase[1] = "archived" THEN Max(pdbUse[1], clock)
+                         ELSE IF pdbPhase[1] = "absent" THEN clock
+                         ELSE @,
+                  ![2] = IF 2 \notin bundleSymbols THEN @
+                         ELSE IF pdbPhase[2] = "archived" THEN Max(pdbUse[2], clock)
+                         ELSE IF pdbPhase[2] = "absent" THEN clock
+                         ELSE @]
+  /\ pdbTrigger' = [pdbTrigger EXCEPT
+                      ![1] = IF 1 \in bundleSymbols /\ pdbPhase[1] = "archived" THEN "none" ELSE @,
+                      ![2] = IF 2 \in bundleSymbols /\ pdbPhase[2] = "archived" THEN "none" ELSE @]
   /\ action_taken' = "ImportSymbols"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, includeSymbols, bundleSymbols, bundle, done, tokDone,
-                 fingerprintMatches, custDone, caseDone, wiped>>
+                 fingerprintMatches, custDone, caseDone, wiped,
+                 dumpMode, pdbMode, clock, dumpDisp, dumpUse, dumpDeadline,
+                 dumpTrigger, symbolRefs>>
 
 (* Verified bytes: staged and hashed to match the manifest, the row is
    created sealed/staging exactly like a sealed upload, then the shared
@@ -648,11 +737,13 @@ ImportDumpOk(d, c) ==
   /\ done' = done \cup {d}
   /\ action_taken' = "ImportDumpOk"
   /\ parameters' = [case |-> c, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, tokenUploads, tokFirstDump, validation, coverage,
                  downloadable, symbolRegistered, bundle, tokDone, fingerprintMatches, custDone,
                  caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* SHA-256/size mismatch (including the tampered dump): rejected tombstone,
    no bytes, never downloadable -- import.ts mismatchTombstone. The real row
@@ -682,11 +773,13 @@ ImportDumpReject(d, c) ==
   /\ done' = done \cup {d}
   /\ action_taken' = "ImportDumpReject"
   /\ parameters' = [case |-> c, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, tokenUploads, tokFirstDump, coverage, downloadable, symbolRegistered,
                  bundle, tokDone, fingerprintMatches, custDone, caseDone,
                  wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* Exported tombstones: metadata only, blobState none. The real tombstone row
    preserves the source validation/coverage/sha256 columns. A rejected source
@@ -718,11 +811,13 @@ ImportDumpTombR(d, c) ==
   /\ done' = done \cup {d}
   /\ action_taken' = "ImportDumpTombR"
   /\ parameters' = [case |-> c, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, tokenUploads, tokFirstDump, coverage, downloadable, symbolRegistered,
                  bundle, tokDone, fingerprintMatches, custDone, caseDone,
                  wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 ImportDumpTombD(d, c) ==
   /\ bundle.status = "importing"
@@ -750,10 +845,12 @@ ImportDumpTombD(d, c) ==
   /\ done' = done \cup {d}
   /\ action_taken' = "ImportDumpTombD"
   /\ parameters' = [case |-> c, token |-> 0, dump |-> d,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, tokenUploads, tokFirstDump, downloadable, symbolRegistered, bundle,
                  tokDone, fingerprintMatches, custDone, caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* FinishImport requires every declared dump disposed of and every exported
    grant row imported; it audits only. *)
@@ -769,12 +866,14 @@ ImportFinish ==
   /\ bundle' = [bundle EXCEPT !.status = "finished"]
   /\ action_taken' = "ImportFinish"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, done, tokDone, fingerprintMatches, custDone,
                  caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 (* Any hard failure after BeginImport: partial state persists, no
    FinishImport marker (importBundle's catch path). *)
@@ -783,12 +882,14 @@ ImportHardFail ==
   /\ bundle' = [bundle EXCEPT !.status = "import-failed"]
   /\ action_taken' = "ImportHardFail"
   /\ parameters' = [case |-> 0, token |-> 0, dump |-> 0,
-                      kind |-> NoCoverage]
+                      kind |-> NoCoverage,
+                      symbol |-> 0, time |-> 0, mode |-> "none"]
   /\ UNCHANGED <<analysisRecorded, caseStatus, tokenState, dumpToken, tokenUploads, tokFirstDump, dumpPhase, dumpCase,
                  blobState, digestRecorded, validation, coverage,
                  downloadable, symbolRegistered, done, tokDone, fingerprintMatches, custDone,
                  caseDone, wiped,
-                 includeSymbols, bundleSymbols>>
+                 includeSymbols, bundleSymbols,
+                 lruVars>>
 
 TransferNext ==
   \/ \E t \in Tokens: IssueTokenI(t)
@@ -931,11 +1032,32 @@ TransferAnnotationOK ==
   /\ parameters \in [case: Cases \cup {0},
                        token: Tokens \cup {0},
                        dump: Dumps \cup {0},
-                       kind: CoverageKinds \cup {NoCoverage}]
+                       kind: CoverageKinds \cup {NoCoverage},
+                       symbol: Symbols \cup {0},
+                       time: 0..MaxTime,
+                       mode: LruModes \cup {NoMode}]
 
 (* The base TypeOK structural domains, plus this module's annotation
    universe. Keep the structural conjuncts mirrored with the base TypeOK. *)
 TransferTypeOK ==
+  /\ dumpMode \in LruModes
+  /\ pdbMode \in LruModes
+  /\ clock \in 0..MaxTime
+  /\ Len(dumpDisp) = Cardinality(Dumps)
+  /\ \A d \in Dumps: dumpDisp[d] \in Dispositions
+  /\ Len(dumpUse) = Cardinality(Dumps)
+  /\ \A d \in Dumps: dumpUse[d] \in 0..MaxTime
+  /\ Len(dumpDeadline) = Cardinality(Dumps)
+  /\ \A d \in Dumps: dumpDeadline[d] \in 0..MaxTime
+  /\ Len(dumpTrigger) = Cardinality(Dumps)
+  /\ \A d \in Dumps: dumpTrigger[d] \in DumpTriggers
+  /\ Len(pdbPhase) = Cardinality(Symbols)
+  /\ \A m \in Symbols: pdbPhase[m] \in PdbPhases
+  /\ Len(pdbUse) = Cardinality(Symbols)
+  /\ \A m \in Symbols: pdbUse[m] \in 0..MaxTime
+  /\ Len(pdbTrigger) = Cardinality(Symbols)
+  /\ \A m \in Symbols: pdbTrigger[m] \in PdbTriggers
+  /\ symbolRefs \subseteq {10 * d + p : d \in Dumps, p \in Symbols}
   /\ Len(caseStatus) = Cardinality(Cases)
   /\ \A c \in Cases: caseStatus[c] \in CaseStatuses
   /\ Len(tokenState) = Cardinality(Tokens)

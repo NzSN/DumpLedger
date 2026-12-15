@@ -140,6 +140,13 @@ export interface DumpDetailOverrides {
   readonly availableAt?: string | null;
   readonly purgedAt?: string | null;
   readonly dumpId?: string;
+  readonly lastUsedAt?: string | null;
+  readonly lastUsedReason?: string | null;
+  readonly disposition?: DumpDetailResponse["disposition"];
+  readonly archiveTrigger?: string | null;
+  readonly archivedAt?: string | null;
+  readonly lruEligibleAt?: string | null;
+  readonly reportCount?: number;
 }
 
 export function dumpDetailFixture(overrides: DumpDetailOverrides = {}): DumpDetailResponse {
@@ -158,6 +165,13 @@ export function dumpDetailFixture(overrides: DumpDetailOverrides = {}): DumpDeta
     purgeAt: overrides.purgeAt ?? null,
     purgedAt: overrides.purgedAt ?? null,
     inspectionError: overrides.inspectionError ?? null,
+    lastUsedAt: overrides.lastUsedAt ?? "2026-09-01T11:00:00.000Z",
+    lastUsedReason: overrides.lastUsedReason ?? "seed",
+    disposition: overrides.disposition ?? "work_needed",
+    archiveTrigger: overrides.archiveTrigger ?? null,
+    archivedAt: overrides.archivedAt ?? null,
+    lruEligibleAt: overrides.lruEligibleAt ?? null,
+    reportCount: overrides.reportCount ?? 0,
     symbolCoverage: overrides.symbolCoverage ?? [],
     activity:
       overrides.activity ??

@@ -48,7 +48,19 @@ MIRROR_BIN=/path/to/Mirrors/.lake/build/bin/mirror \
   node dist/tools/generate-mbt-traces.js --replace
 ```
 
-`--replace` writes canonical JSON to the six fixed destination filenames under
-`test/fixtures/mbt/traces/`. Review the resulting diff, rerun
-`tools/check-model-interface.sh`, and re-run TLC and Apalache before accepting
-new evidence. The tool never edits the model-interface lock or generated port.
+`--replace` writes canonical JSON under `test/fixtures/mbt/traces/` for every
+witness listed in `tools/generate-mbt-traces.ts` (the original grant, dump,
+and symbol corpus, plus LRU retention witnesses 11–19). Review the resulting
+diff, rerun `tools/check-model-interface.sh`, and re-run TLC and Apalache
+before accepting new evidence. The tool never edits the model-interface lock
+or generated port.
+
+LRU witnesses cover archive-in-place, restore/reuse, explicit operator PDB
+archive, automatic finish, mid-archive cancel, work-needed blocking, ingest
+restore, reuse on dump restore, and preview purity. BeginPurge, FinishPurge,
+and PurgeSymbol remain as the destroy path used by earlier witnesses.
+
+`pnpm run test:mbt` runs the negotiated MirrorECMA corpus serially
+(`--test-concurrency=1`) so concurrent `mirror` stdio sessions do not close
+the transport. Point `MIRROR_BIN` and `MIRRORS_ROOT` at a real NzSN/Mirrors
+checkout or release; the suite does not accept a stub.

@@ -131,6 +131,7 @@ test("reports bounded architecture, exception, and module facts", () => {
       baseOfImage: 0x7ff612340000n,
       sizeOfImage: 0x25000,
       timestamp: 0x65aa55cc,
+      cvRecord: "absent",
     },
   ]);
 });

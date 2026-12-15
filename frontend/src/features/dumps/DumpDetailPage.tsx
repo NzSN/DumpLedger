@@ -101,7 +101,7 @@ export function RetentionForm({
         <MutationSuccessSummary active={true}>
           <p>
             Retention updated — the server-scheduled purge deadline is{" "}
-            <strong>{formatUtcTimestamp(flow.result.dump.purgeAt)}</strong>.
+            <strong>{flow.result.dump.purgeAt === null ? "cleared" : formatUtcTimestamp(flow.result.dump.purgeAt)}</strong>.
           </p>
         </MutationSuccessSummary>
       )}
@@ -275,9 +275,20 @@ function DumpDetailReady({
         </div>
         <div className="row col-1">
           {canManageRetention ? (
-          <Panel title="Retention" subtitle="Control when active bytes are purged.">
+          <Panel title="Retention" subtitle="Explicit deadlines archive in place; LRU only takes released dumps when enforcement is on.">
+            <p className="side-copy">
+              Last use {detail.lastUsedAt ?? "not recorded"}{detail.lastUsedReason ? ` (${detail.lastUsedReason})` : ""}.
+              {detail.lruEligibleAt ? ` Earliest LRU eligibility ${detail.lruEligibleAt}.` : ""}
+              {detail.disposition ? ` Disposition: ${detail.disposition === "released" ? "released for automatic archive" : "work needed"}.` : ""}
+              {detail.purgeAt ? ` Deadline ${detail.purgeAt} owns this dump's schedule.` : ""}
+            </p>
+            {detail.phase === "archived" ? <RestoreDumpButton dumpId={detail.dumpId} onChanged={onReload} /> : null}
             {retentionAllowed ? (
               <RetentionForm dumpId={detail.dumpId} onChanged={onReload} />
+            ) : detail.phase === "archived" ? (
+              <Notice tone="info">
+                Archived dumps keep their vault bytes and analysis reports. A still-due deadline will fire again after restore unless it is cleared.
+              </Notice>
             ) : (
               <Notice tone="info">
                 Retention can be assigned after validation reaches available or rejected.
@@ -294,5 +305,29 @@ function DumpDetailReady({
         </div>
       </div>
     </>
+  );
+}
+
+
+function RestoreDumpButton({ dumpId, onChanged }: { readonly dumpId: string; readonly onChanged: () => void }): ReactNode {
+  const client = useHttpClient();
+  const flow = useMutationFlow<unknown>();
+  return (
+    <div>
+      <MutationErrorSummary error={flow.error} fallback="The dump could not be restored." />
+      <button
+        type="button"
+        className="btn btn-primary btn-sm"
+        disabled={flow.pending}
+        onClick={() => {
+          void flow.run(async (signal) => {
+            await client.mutate({ path: `/api/v1/dumps/${encodeURIComponent(dumpId)}/restore`, method: "POST", signal });
+            return {};
+          }).then((result) => { if (result !== null) onChanged(); });
+        }}
+      >
+        Restore to live catalog
+      </button>
+    </div>
   );
 }

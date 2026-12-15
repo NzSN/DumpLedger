@@ -79,9 +79,9 @@ Implemented and exercised by automated tests:
 - streaming upload with SHA-256, configured byte/concurrency limits,
   process-local login and upload-grant rate limits, immutable promotion, and
   post-processing retry bounds;
-- startup reconciliation, two-phase purge, SQLite integrity checks, and a
+- startup reconciliation, two-phase purge, in-place LRU archive/restore for dumps and PDBs, SQLite integrity checks, and a
   metadata-only backup inventory;
-- bounded periodic scheduling of explicitly assigned `purge_at` values;
+- bounded periodic scheduling of explicitly assigned `purge_at` deadlines (which archive, not delete) and optional LRU windows for dumps and PDBs;
 - bounded random-access minidump inspection and
   `partial`/`full-memory-declared`/`unknown` classification;
 - authenticated operator pages, case manifests, controlled downloads, and

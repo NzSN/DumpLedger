@@ -7,13 +7,24 @@
       "analysisRecorded": "Set(Int)",
       "blobState": "Seq(Str)",
       "caseStatus": "Seq(Str)",
+      "clock": "Int",
       "coverage": "Seq(Str)",
       "digestRecorded": "Set(Int)",
       "downloadable": "Set(Int)",
       "dumpCase": "Seq(Int)",
+      "dumpDeadline": "Seq(Int)",
+      "dumpDisp": "Seq(Str)",
+      "dumpMode": "Str",
       "dumpPhase": "Seq(Str)",
       "dumpToken": "Seq(Int)",
-      "parameters": "{ case: Int, dump: Int, kind: Str, token: Int }",
+      "dumpTrigger": "Seq(Str)",
+      "dumpUse": "Seq(Int)",
+      "parameters": "{ case: Int, dump: Int, kind: Str, mode: Str, symbol: Int, time: Int, token: Int }",
+      "pdbMode": "Str",
+      "pdbPhase": "Seq(Str)",
+      "pdbTrigger": "Seq(Str)",
+      "pdbUse": "Seq(Int)",
+      "symbolRefs": "Set(Int)",
       "symbolRegistered": "Set(Int)",
       "tokenState": "Seq(Str)",
       "tokenUploads": "Seq(Int)",
@@ -26,6 +37,9 @@
         "index": 0
       },
       "action_taken": "Init",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "none",
         "none"
@@ -34,14 +48,14 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "unclassified",
         "unclassified"
       ],
       "digestRecorded": {
-        "#set": []
-      },
-      "analysisRecorded": {
         "#set": []
       },
       "downloadable": {
@@ -55,11 +69,36 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "absent",
         "absent"
       ],
       "dumpToken": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
         {
           "#bigint": "0"
         },
@@ -75,9 +114,36 @@
           "#bigint": "0"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "0"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -104,6 +170,9 @@
         "index": 1
       },
       "action_taken": "IssueToken",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "none",
         "none"
@@ -112,14 +181,14 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "unclassified",
         "unclassified"
       ],
       "digestRecorded": {
-        "#set": []
-      },
-      "analysisRecorded": {
         "#set": []
       },
       "downloadable": {
@@ -133,11 +202,36 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "absent",
         "absent"
       ],
       "dumpToken": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
         {
           "#bigint": "0"
         },
@@ -153,9 +247,36 @@
           "#bigint": "0"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "1"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -182,6 +303,9 @@
         "index": 2
       },
       "action_taken": "BeginUpload",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "staging",
         "none"
@@ -190,14 +314,14 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "unclassified",
         "unclassified"
       ],
       "digestRecorded": {
-        "#set": []
-      },
-      "analysisRecorded": {
         "#set": []
       },
       "downloadable": {
@@ -211,6 +335,19 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "receiving",
         "absent"
@@ -218,6 +355,18 @@
       "dumpToken": [
         {
           "#bigint": "1"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
+        {
+          "#bigint": "0"
         },
         {
           "#bigint": "0"
@@ -231,9 +380,36 @@
           "#bigint": "1"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "1"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -260,6 +436,9 @@
         "index": 3
       },
       "action_taken": "SealUpload",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "staging",
         "none"
@@ -268,6 +447,9 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "unclassified",
         "unclassified"
@@ -278,9 +460,6 @@
             "#bigint": "1"
           }
         ]
-      },
-      "analysisRecorded": {
-        "#set": []
       },
       "downloadable": {
         "#set": []
@@ -293,6 +472,19 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "sealed",
         "absent"
@@ -300,6 +492,18 @@
       "dumpToken": [
         {
           "#bigint": "1"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
+        {
+          "#bigint": "0"
         },
         {
           "#bigint": "0"
@@ -313,9 +517,36 @@
           "#bigint": "1"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "0"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -342,6 +573,9 @@
         "index": 4
       },
       "action_taken": "PromoteObject",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "vault",
         "none"
@@ -350,6 +584,9 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "unclassified",
         "unclassified"
@@ -360,9 +597,6 @@
             "#bigint": "1"
           }
         ]
-      },
-      "analysisRecorded": {
-        "#set": []
       },
       "downloadable": {
         "#set": []
@@ -375,6 +609,19 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "sealed",
         "absent"
@@ -382,6 +629,18 @@
       "dumpToken": [
         {
           "#bigint": "1"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
+        {
+          "#bigint": "0"
         },
         {
           "#bigint": "0"
@@ -395,9 +654,36 @@
           "#bigint": "1"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "0"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -424,6 +710,9 @@
         "index": 5
       },
       "action_taken": "MarkQuarantined",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "vault",
         "none"
@@ -432,6 +721,9 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "unclassified",
         "unclassified"
@@ -442,9 +734,6 @@
             "#bigint": "1"
           }
         ]
-      },
-      "analysisRecorded": {
-        "#set": []
       },
       "downloadable": {
         "#set": []
@@ -457,6 +746,19 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "quarantined",
         "absent"
@@ -464,6 +766,18 @@
       "dumpToken": [
         {
           "#bigint": "1"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
+        {
+          "#bigint": "0"
         },
         {
           "#bigint": "0"
@@ -477,9 +791,36 @@
           "#bigint": "1"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "0"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -506,6 +847,9 @@
         "index": 6
       },
       "action_taken": "AcceptDump",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "vault",
         "none"
@@ -514,6 +858,9 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "partial",
         "unclassified"
@@ -524,9 +871,6 @@
             "#bigint": "1"
           }
         ]
-      },
-      "analysisRecorded": {
-        "#set": []
       },
       "downloadable": {
         "#set": [
@@ -543,6 +887,19 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "available",
         "absent"
@@ -550,6 +907,18 @@
       "dumpToken": [
         {
           "#bigint": "1"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
+        {
+          "#bigint": "0"
         },
         {
           "#bigint": "0"
@@ -565,9 +934,36 @@
         "kind": {
           "#bigint": "1"
         },
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "0"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -594,6 +990,9 @@
         "index": 7
       },
       "action_taken": "BeginPurge",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "vault",
         "none"
@@ -602,6 +1001,9 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "partial",
         "unclassified"
@@ -612,9 +1014,6 @@
             "#bigint": "1"
           }
         ]
-      },
-      "analysisRecorded": {
-        "#set": []
       },
       "downloadable": {
         "#set": []
@@ -627,6 +1026,19 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "deleting",
         "absent"
@@ -634,6 +1046,18 @@
       "dumpToken": [
         {
           "#bigint": "1"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
+        {
+          "#bigint": "0"
         },
         {
           "#bigint": "0"
@@ -647,9 +1071,36 @@
           "#bigint": "1"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "0"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -676,6 +1127,9 @@
         "index": 8
       },
       "action_taken": "FinishPurge",
+      "analysisRecorded": {
+        "#set": []
+      },
       "blobState": [
         "none",
         "none"
@@ -684,6 +1138,9 @@
         "new",
         "new"
       ],
+      "clock": {
+        "#bigint": "0"
+      },
       "coverage": [
         "partial",
         "unclassified"
@@ -694,9 +1151,6 @@
             "#bigint": "1"
           }
         ]
-      },
-      "analysisRecorded": {
-        "#set": []
       },
       "downloadable": {
         "#set": []
@@ -709,6 +1163,19 @@
           "#bigint": "0"
         }
       ],
+      "dumpDeadline": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpDisp": [
+        "work_needed",
+        "work_needed"
+      ],
+      "dumpMode": "off",
       "dumpPhase": [
         "deleted",
         "absent"
@@ -716,6 +1183,18 @@
       "dumpToken": [
         {
           "#bigint": "1"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "dumpTrigger": [
+        "none",
+        "none"
+      ],
+      "dumpUse": [
+        {
+          "#bigint": "0"
         },
         {
           "#bigint": "0"
@@ -729,9 +1208,36 @@
           "#bigint": "1"
         },
         "kind": "unclassified",
+        "mode": "none",
+        "symbol": {
+          "#bigint": "0"
+        },
+        "time": {
+          "#bigint": "0"
+        },
         "token": {
           "#bigint": "0"
         }
+      },
+      "pdbMode": "off",
+      "pdbPhase": [
+        "absent",
+        "absent"
+      ],
+      "pdbTrigger": [
+        "none",
+        "none"
+      ],
+      "pdbUse": [
+        {
+          "#bigint": "0"
+        },
+        {
+          "#bigint": "0"
+        }
+      ],
+      "symbolRefs": {
+        "#set": []
       },
       "symbolRegistered": {
         "#set": []
@@ -757,18 +1263,29 @@
   "vars": [
     "tokenUploads",
     "coverage",
+    "analysisRecorded",
     "blobState",
     "downloadable",
     "digestRecorded",
+    "dumpTrigger",
+    "dumpDeadline",
+    "pdbPhase",
+    "dumpMode",
+    "clock",
     "action_taken",
-    "analysisRecorded",
     "caseStatus",
+    "dumpUse",
     "parameters",
     "dumpToken",
     "tokenState",
+    "dumpDisp",
     "dumpCase",
+    "pdbTrigger",
+    "pdbMode",
+    "symbolRefs",
     "validation",
     "dumpPhase",
+    "pdbUse",
     "symbolRegistered"
   ]
 }

@@ -167,7 +167,7 @@ test("extracts a module's CodeView debugFile and SymSrv debugId", () => {
       sizeOfImage: 0x1000,
       timestamp: 0,
       debugFile: "renderer.pdb",
-      debugId: "DEADBEEFCAFE12340011223344556677AB",
+      debugId: "DEADBEEFCAFE12340011223344556677AB", cvRecord: "present",
     },
   ]);
 });
@@ -180,6 +180,7 @@ test("omits linkage fields when the CvRecord is absent or declares zero size", (
     baseOfImage: 0x140000000n,
     sizeOfImage: 0x1000,
     timestamp: 0,
+    cvRecord: "absent",
   });
   if (module === undefined) return;
   assert.equal("debugFile" in module, false);
@@ -315,7 +316,7 @@ test("inspection port serializes linkage fields in the pinned module JSON shape"
       sizeOfImage: 4096,
       timestamp: 0,
       debugFile: "renderer.pdb",
-      debugId: "DEADBEEFCAFE12340011223344556677AB",
+      debugId: "DEADBEEFCAFE12340011223344556677AB", cvRecord: "present",
     },
   ]);
   assert.doesNotThrow(() => JSON.stringify(result.facts));
