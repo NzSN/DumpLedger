@@ -131,26 +131,44 @@ async function positiveTraces(): Promise<string[]> {
 }
 
 const EXPECTED_COVERAGE = {
-  AcceptDump: 4,
+  AcceptDump: 11,
+  BeginDeadline: 1,
+  BeginLruDump: 2,
+  BeginLruPdb: 3,
   BeginPurge: 6,
-  BeginUpload: 8,
+  BeginUpload: 15,
+  CancelPdb: 1,
   CloseCase: 1,
   ExpireToken: 1,
+  ExplicitPdb: 2,
   FailUpload: 1,
+  FinishArchive: 3,
+  FinishExplicitPdb: 2,
+  FinishLruPdb: 2,
   FinishPurge: 6,
-  IngestSymbol: 2,
-  Initialize: 10,
-  IssueToken: 10,
-  MarkQuarantined: 5,
-  PromoteObject: 5,
+  IngestSymbol: 8,
+  Initialize: 19,
+  IssueToken: 16,
+  MarkQuarantined: 12,
+  PromoteObject: 12,
   PurgeSymbol: 1,
   RecordAnalysis: 1,
   RejectDump: 1,
   ResolveCase: 1,
+  RestoreDump: 2,
+  RestorePdb: 1,
   ResumeInvestigation: 1,
   RevokeToken: 1,
-  SealUpload: 5,
+  SealUpload: 12,
+  SetDeadline: 1,
+  SetDumpMode: 4,
+  SetPdbMode: 3,
+  SetRelease: 4,
+  SetWork: 1,
   StartInvestigation: 1,
+  Tick: 21,
+  TouchDump: 1,
+  TouchPdb: 1,
   WaitForCustomer: 1,
 } as const;
 
@@ -172,14 +190,14 @@ test("checked-in corpus reaches all_steps_done through negotiated generated bind
   assert.equal(recording.closeCalls(), 1);
   assert.equal(
     probe.sessionCreates,
-    10,
+    19,
     "each trace must receive a fresh engine and SQLite ledger",
   );
-  assert.equal(probe.sessionCloses, 10);
-  assert.equal(probe.portCalls, 72);
+  assert.equal(probe.sessionCloses, 19);
+  assert.equal(probe.portCalls, 183);
   assert.equal(
     probe.observationCalls,
-    72,
+    183,
     "each replayed action must be observed exactly once",
   );
   assert.deepEqual(probe.generatedBinding?.coverage(), EXPECTED_COVERAGE);
@@ -516,6 +534,9 @@ test("created harness is disposed exactly once on transport, adapter, and observ
               token: { "#bigint": "3" },
               dump: { "#bigint": "0" },
               kind: "unclassified",
+              symbol: { "#bigint": "0" },
+              time: { "#bigint": "0" },
+              mode: "none",
             },
           },
         }),

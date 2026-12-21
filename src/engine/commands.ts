@@ -1,6 +1,7 @@
 import type { RichAnalysisDetail } from "../domain/rich-report.js";
 import type { AuditEventId, CaseId, CustomerId, DumpId, GrantId, SymbolArtifactId } from "../domain/ids.js";
 import type { CaseStatus, CoverageKind, SymbolArtifactKind, SymbolIngestAuthChannel, TokenState, ValidationState } from "../domain/lifecycle.js";
+import type { ArchiveTrigger, DumpDisposition, RestoreTrigger } from "../domain/retention.js";
 
 /** Entity counts advertised by an export manifest and reported back at import completion. */
 export interface ImportCounts {
@@ -65,6 +66,8 @@ export interface ImportDumpRecord {
   readonly availableAt: string | null;
   readonly purgeAt: string | null;
   readonly purgedAt: string | null;
+  readonly lastUsedAt?: string | null;
+  readonly lastUsedReason?: string | null;
 }
 
 /**
@@ -105,7 +108,11 @@ export type LifecycleCommand =
   | { readonly type: "AcceptDump"; readonly dumpId: DumpId }
   | { readonly type: "RejectDump"; readonly dumpId: DumpId }
   | { readonly type: "AuthorizeDownload"; readonly dumpId: DumpId }
-  | { readonly type: "SetRetention"; readonly dumpId: DumpId; readonly purgeAt: string }
+  | { readonly type: "SetRetention"; readonly dumpId: DumpId; readonly purgeAt: string | null }
+  | { readonly type: "SetDumpDisposition"; readonly dumpId: DumpId; readonly disposition: DumpDisposition }
+  | { readonly type: "BeginArchive"; readonly dumpId: DumpId; readonly trigger: ArchiveTrigger }
+  | { readonly type: "FinishArchive"; readonly dumpId: DumpId }
+  | { readonly type: "RestoreDump"; readonly dumpId: DumpId }
   | { readonly type: "BeginPurge"; readonly dumpId: DumpId }
   | { readonly type: "FinishPurge"; readonly dumpId: DumpId }
   | { readonly type: "IngestSymbol"; readonly kind: SymbolArtifactKind }
@@ -118,6 +125,10 @@ export type LifecycleCommand =
   | { readonly type: "SealSymbol"; readonly artifactId: SymbolArtifactId; readonly kind: "exe"; readonly codeFile: string; readonly codeId: string; readonly byteSize: bigint; readonly sha256: string; readonly product?: string; readonly version?: string; readonly arch?: string; readonly ingestAuth?: SymbolIngestAuthChannel }
   | { readonly type: "FailSymbol"; readonly artifactId: SymbolArtifactId }
   | { readonly type: "PurgeSymbol"; readonly artifactId: SymbolArtifactId }
+  | { readonly type: "BeginSymbolArchive"; readonly artifactId: SymbolArtifactId; readonly trigger: ArchiveTrigger; readonly overrideWarmRefs?: boolean }
+  | { readonly type: "FinishSymbolArchive"; readonly artifactId: SymbolArtifactId }
+  | { readonly type: "CancelSymbolArchive"; readonly artifactId: SymbolArtifactId }
+  | { readonly type: "RestoreSymbol"; readonly artifactId: SymbolArtifactId; readonly trigger: RestoreTrigger }
   | { readonly type: "BeginImport"; readonly manifestDigest: string; readonly counts: ImportCounts }
   | { readonly type: "ImportCustomer"; readonly record: ImportCustomerRecord }
   | { readonly type: "ImportCase"; readonly record: ImportCaseRecord }

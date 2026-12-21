@@ -15,6 +15,7 @@ export type SessionPermission =
   | "symbols.ingest"
   | "retention.manage"
   | "symbols.purge"
+  | "symbols.restore"
   | "webhooks.manage"
   | "transfer.manage"
   | "operations.read"
@@ -40,6 +41,7 @@ const ALL: readonly SessionPermission[] = [
   ...ANALYST,
   "retention.manage",
   "symbols.purge",
+  "symbols.restore",
   "webhooks.manage",
   "transfer.manage",
   "operations.read",

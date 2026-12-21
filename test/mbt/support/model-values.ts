@@ -17,6 +17,9 @@ export function stepPayload(
     token: integer(token),
     dump: integer(dump),
     kind: string(kind),
+    symbol: integer(0n),
+    time: integer(0n),
+    mode: string("none"),
   });
 }
 
@@ -26,6 +29,9 @@ export function casePayload(caseValue: bigint): State {
     token: integer(0n),
     dump: integer(0n),
     kind: string("unclassified"),
+    symbol: integer(0n),
+    time: integer(0n),
+    mode: string("none"),
   });
 }
 

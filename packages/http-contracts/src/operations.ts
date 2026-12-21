@@ -14,6 +14,7 @@ import {
   field,
   object,
   oneOf,
+  optional,
   text,
   type Decoder,
 } from "./decode.js";
@@ -63,7 +64,9 @@ export interface OperationsResponse {
   readonly uploads: { readonly active: number; readonly capacity: number };
   readonly postProcessing: { readonly pending: number; readonly exhausted: number; readonly totalRetries: number };
   readonly runtimeJobs: readonly RuntimeJobSummary[];
+  readonly retention?: Readonly<Record<string, unknown>>;
 }
+
 
 export const decodeOperationsResponse: Decoder<OperationsResponse> = (value, path) => {
   const decoded = object(
@@ -116,6 +119,10 @@ export const decodeOperationsResponse: Decoder<OperationsResponse> = (value, pat
       runtimeJobs: field(
         arrayOf(decodeRuntimeJobSummary, { label: "runtimeJobs", maxLength: MAX_OPERATIONS_JOBS }),
       ),
+      retention: optional((entry) => {
+        if (entry === null || typeof entry !== "object" || Array.isArray(entry)) throw new TypeError("invalid retention summary");
+        return entry as Readonly<Record<string, unknown>>;
+      }),
     },
     "operations response",
   )(value, path);
@@ -132,6 +139,7 @@ export const decodeOperationsResponse: Decoder<OperationsResponse> = (value, pat
       totalRetries: decoded.postProcessing.totalRetries,
     },
     runtimeJobs: decoded.runtimeJobs,
+    ...(decoded.retention === undefined ? {} : { retention: decoded.retention }),
   };
 };
 
@@ -149,6 +157,7 @@ export function encodeOperationsResponse(response: OperationsResponse): Record<s
       totalRetries: response.postProcessing.totalRetries,
     },
     runtimeJobs: response.runtimeJobs.map(encodeRuntimeJobSummary),
+    ...(response.retention === undefined ? {} : { retention: response.retention }),
   };
 }
 

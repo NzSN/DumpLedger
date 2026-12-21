@@ -24,6 +24,7 @@ import {
   integerField,
   nullableField,
   object,
+  optional,
   oneOf,
   sha256Hex,
   text,
@@ -119,6 +120,13 @@ export interface DumpDetailResponse {
   readonly availableAt: string | null;
   readonly purgeAt: string | null;
   readonly purgedAt: string | null;
+  readonly lastUsedAt: string | null;
+  readonly lastUsedReason: string | null;
+  readonly disposition: "work_needed" | "released" | null;
+  readonly archiveTrigger: string | null;
+  readonly archivedAt: string | null;
+  readonly lruEligibleAt: string | null;
+  readonly reportCount: number;
   readonly inspectionError: string | null;
   /** One row per `inspectionFacts.modules[]` entry, in stored order. */
   readonly symbolCoverage: readonly ModuleSymbolCoverage[];
@@ -150,6 +158,13 @@ export const decodeDumpDetailResponse: Decoder<DumpDetailResponse> = (value, pat
       availableAt: field(nullableField(canonicalTimestamp("availableAt"))),
       purgeAt: field(nullableField(canonicalTimestamp("purgeAt"))),
       purgedAt: field(nullableField(canonicalTimestamp("purgedAt"))),
+      lastUsedAt: field(nullableField(canonicalTimestamp("lastUsedAt"))),
+      lastUsedReason: field(nullableField(text({ max: 32, label: "lastUsedReason" }))),
+      disposition: field(nullableField(oneOf(["work_needed", "released"] as const, "disposition"))),
+      archiveTrigger: field(nullableField(text({ max: 32, label: "archiveTrigger" }))),
+      archivedAt: field(nullableField(canonicalTimestamp("archivedAt"))),
+      lruEligibleAt: field(nullableField(canonicalTimestamp("lruEligibleAt"))),
+      reportCount: field(integerField({ min: 0, max: 1_000_000, label: "reportCount" })),
       inspectionError: field(
         nullableField(text({ max: MAX_INSPECTION_ERROR_LENGTH, label: "inspectionError" })),
       ),
@@ -177,6 +192,13 @@ export const decodeDumpDetailResponse: Decoder<DumpDetailResponse> = (value, pat
     availableAt: decoded.availableAt,
     purgeAt: decoded.purgeAt,
     purgedAt: decoded.purgedAt,
+    lastUsedAt: decoded.lastUsedAt,
+    lastUsedReason: decoded.lastUsedReason,
+    disposition: decoded.disposition as DumpDetailResponse['disposition'],
+    archiveTrigger: decoded.archiveTrigger,
+    archivedAt: decoded.archivedAt,
+    lruEligibleAt: decoded.lruEligibleAt,
+    reportCount: decoded.reportCount,
     inspectionError: decoded.inspectionError,
     symbolCoverage: decoded.symbolCoverage,
     activity: decoded.activity,
@@ -198,6 +220,13 @@ export function encodeDumpDetailResponse(detail: DumpDetailResponse): Record<str
     availableAt: detail.availableAt,
     purgeAt: detail.purgeAt,
     purgedAt: detail.purgedAt,
+    lastUsedAt: detail.lastUsedAt,
+    lastUsedReason: detail.lastUsedReason,
+    disposition: detail.disposition,
+    archiveTrigger: detail.archiveTrigger,
+    archivedAt: detail.archivedAt,
+    lruEligibleAt: detail.lruEligibleAt,
+    reportCount: detail.reportCount,
     inspectionError: detail.inspectionError,
     symbolCoverage: detail.symbolCoverage.map(encodeModuleSymbolCoverage),
     activity: detail.activity.map(encodeActivityItem),
@@ -206,12 +235,17 @@ export function encodeDumpDetailResponse(detail: DumpDetailResponse): Record<str
 
 /** `PUT /api/v1/dumps/:dumpId/retention` body: bounded whole days. */
 export interface RetentionRequest {
-  readonly days: number;
+  readonly days: number | null;
 }
 
 export const decodeRetentionRequest: Decoder<RetentionRequest> = (value, path) => {
   const decoded = object(
-    { days: field(integerField({ min: 1, max: MAX_RETENTION_DAYS, label: "days" })) },
+    {
+      days: field((entry, entryPath) => {
+        if (entry === null) return null;
+        return integerField({ min: 1, max: MAX_RETENTION_DAYS, label: "days" })(entry, entryPath);
+      }),
+    },
     "retention request",
   )(value, path);
   return { days: decoded.days };
@@ -221,9 +255,9 @@ export function encodeRetentionRequest(request: RetentionRequest): Record<string
   return { days: request.days };
 }
 
-/** Resulting purge deadline computed from the server clock. */
+/** Resulting purge deadline computed from the server clock, or null when cleared. */
 export interface RetentionResponse {
-  readonly dump: { readonly dumpId: string; readonly purgeAt: string };
+  readonly dump: { readonly dumpId: string; readonly purgeAt: string | null };
 }
 
 export const decodeRetentionResponse: Decoder<RetentionResponse> = (value, path) => {
@@ -233,7 +267,7 @@ export const decodeRetentionResponse: Decoder<RetentionResponse> = (value, path)
         const dump = object(
           {
             dumpId: field(identifierField("dumpId")),
-            purgeAt: field(canonicalTimestamp("purgeAt")),
+            purgeAt: field(nullableField(canonicalTimestamp("purgeAt"))),
           },
           "retained dump",
         )(entry, entryPath);
@@ -247,4 +281,48 @@ export const decodeRetentionResponse: Decoder<RetentionResponse> = (value, path)
 
 export function encodeRetentionResponse(response: RetentionResponse): Record<string, unknown> {
   return { dump: { dumpId: response.dump.dumpId, purgeAt: response.dump.purgeAt } };
+}
+
+export interface DispositionRequest {
+  readonly disposition: "work_needed" | "released";
+}
+
+export const decodeDispositionRequest: Decoder<DispositionRequest> = (value, path) => {
+  const decoded = object(
+    { disposition: field(oneOf(["work_needed", "released"], "disposition")) },
+    "disposition request",
+  )(value, path);
+  return { disposition: decoded.disposition as DispositionRequest['disposition'] };
+};
+
+export function encodeDispositionRequest(request: DispositionRequest): Record<string, unknown> {
+  return { disposition: request.disposition };
+}
+
+export interface DispositionResponse {
+  readonly dump: { readonly dumpId: string; readonly disposition: "work_needed" | "released"; readonly purgeAt: string | null };
+}
+
+export const decodeDispositionResponse: Decoder<DispositionResponse> = (value, path) => {
+  const decoded = object(
+    {
+      dump: field((entry, entryPath) => {
+        const dump = object(
+          {
+            dumpId: field(identifierField("dumpId")),
+            disposition: field(oneOf(["work_needed", "released"], "disposition")),
+            purgeAt: field(nullableField(canonicalTimestamp("purgeAt"))),
+          },
+          "disposition dump",
+        )(entry, entryPath);
+        return { dumpId: dump.dumpId, disposition: dump.disposition, purgeAt: dump.purgeAt };
+      }),
+    },
+    "disposition response",
+  )(value, path);
+  return { dump: { dumpId: decoded.dump.dumpId, disposition: decoded.dump.disposition as DispositionResponse['dump']['disposition'], purgeAt: decoded.dump.purgeAt } };
+};
+
+export function encodeDispositionResponse(response: DispositionResponse): Record<string, unknown> {
+  return { dump: { dumpId: response.dump.dumpId, disposition: response.dump.disposition, purgeAt: response.dump.purgeAt } };
 }

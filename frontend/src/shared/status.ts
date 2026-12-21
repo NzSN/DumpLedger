@@ -65,6 +65,10 @@ export function dumpPhasePresentation(phase: DumpPhase | UploadCompletePhase): S
       return { tone: "good", label: "Available" };
     case "rejected":
       return { tone: "bad", label: "Rejected" };
+    case "archiving":
+      return { tone: "warn", label: "Archiving" };
+    case "archived":
+      return { tone: "muted", label: "Archived" };
     case "deleting":
       return { tone: "warn", label: "Deleting" };
     case "deleted":

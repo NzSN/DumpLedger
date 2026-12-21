@@ -240,7 +240,22 @@ export function registerSymbolAdminRoutes(server: FastifyInstance, ctx: RouteCon
     const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "symbols.purge" });
     if (session === undefined) return reply;
     const result = options.application.usingActor(userActor(session), () => options.application.purgeSymbol(request.params.artifactId));
-    if (!result.ok) return sendError(reply, result.code === "not_found" ? "not_found" : "internal_error");
+    if (!result.ok) {
+      if (result.code === "not_found") return sendError(reply, "not_found");
+      if (result.status === 202) return reply.code(202).header("Retry-After", "5").send();
+      return sendError(reply, "internal_error");
+    }
+    if (result.status === 202) return reply.code(202).header("Retry-After", "5").send();
+    return reply.code(204).send();
+  });
+
+  server.post<{ Params: { artifactId: string } }>("/api/v1/symbols/:artifactId/restore", async (request, reply) => {
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "symbols.restore" });
+    if (session === undefined) return reply;
+    const restore = options.application.restoreSymbol;
+    if (restore === undefined) return sendError(reply, "internal_error");
+    const result = options.application.usingActor(userActor(session), () => restore(request.params.artifactId));
+    if (!result.ok) return sendError(reply, result.code === "not_found" ? "not_found" : "invalid_request");
     return reply.code(204).send();
   });
 }

@@ -233,27 +233,15 @@ test("a second transfer job conflicts (409) while one is running", async t => {
   let gateOpen = false;
   let releaseBackup!: () => void;
   const backupGate = new Promise<void>(resolve => { releaseBackup = resolve; });
-  const { server, cleanup } = await makeFixture(engine => ({
-    execute: command => engine.execute(command),
-    executeInteractive: (command, actor) => engine.executeInteractive(command, actor),
-    hasDomainHistory: () => engine.hasDomainHistory(),
-    grantKeyFingerprint: () => engine.grantKeyFingerprint(),
-    grantQuota: secret => engine.grantQuota(secret),
-    findSymbolArtifact: (name, id, kind) => engine.findSymbolArtifact(name, id, kind),
-    findSymbolArtifactByStorePath: (name, id) => engine.findSymbolArtifactByStorePath(name, id),
-    listSymbolArtifacts: () => engine.listSymbolArtifacts(),
-    snapshot: () => engine.snapshot(),
-    dueForPurge: at => engine.dueForPurge(at),
-    pendingPurgeCompletion: () => engine.pendingPurgeCompletion(),
-    searchDumps: (filter, after) => engine.searchDumps(filter, after),
-    dumpsBySha256: sha256 => engine.dumpsBySha256(sha256),
-    readAuditEvents: (afterRowid, filter, limit) => engine.readAuditEvents(afterRowid, filter, limit),
-    listAnalyses: dumpId => engine.listAnalyses(dumpId),
-    analysisDetail: (dumpId, analysisId) => engine.analysisDetail(dumpId, analysisId),
-    backupInventory: () => engine.backupInventory(),
-    integrityCheck: () => engine.integrityCheck(),
-    backup: destination => (gateOpen ? engine.backup(destination) : backupGate.then(() => engine.backup(destination))),
-    close: () => engine.close(),
+  const { server, cleanup } = await makeFixture(engine => new Proxy(engine, {
+    get(target, property, receiver) {
+      if (property === "backup") {
+        return (destination: Parameters<typeof engine.backup>[0]) =>
+          (gateOpen ? target.backup(destination) : backupGate.then(() => target.backup(destination)));
+      }
+      const value = Reflect.get(target, property, receiver) as unknown;
+      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
   }));
   t.after(cleanup);
   const auth = await loginJson(server);

@@ -154,7 +154,7 @@ describe("wire vocabularies", () => {
     assert.deepEqual([...GRANT_STATES], ["issued", "consumed", "revoked", "expired"]);
     assert.deepEqual(
       [...DUMP_PHASES],
-      ["receiving", "sealed", "quarantined", "available", "rejected", "deleting", "deleted"],
+      ["receiving", "sealed", "quarantined", "available", "rejected", "archiving", "archived", "deleting", "deleted"],
     );
     assert.deepEqual([...VALIDATION_STATES], ["not-checked", "valid", "invalid", "transfer-failed"]);
     assert.deepEqual([...COVERAGE_KINDS], ["partial", "full-memory-declared", "unknown"]);
@@ -592,6 +592,13 @@ describe("dumps and retention (7.7)", () => {
     purgeAt: null,
     purgedAt: null,
     inspectionError: null,
+    lastUsedAt: NOW,
+    lastUsedReason: "seed",
+    disposition: "work_needed",
+    archiveTrigger: null,
+    archivedAt: null,
+    lruEligibleAt: null,
+    reportCount: 0,
     symbolCoverage: [
       { name: "electron.exe", debugFile: DEBUG_FILE, debugId: DEBUG_ID, status: "present", artifactId: ID_SYMBOL_COVERAGE, system: false },
       { name: "gpu.dll", debugFile: "gpu.pdb", debugId: "4B5D6789012345678ABCDEF13A9C1F2E", status: "missing", artifactId: null, system: false },

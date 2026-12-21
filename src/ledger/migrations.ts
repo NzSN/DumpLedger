@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { DumpLedgerError } from "../domain/errors.js";
-interface Migration { readonly version: number; readonly sql: string }
+interface Migration { readonly version: number; readonly sql?: string; readonly apply?: (database: import("better-sqlite3").Database) => void }
 const migrations: readonly Migration[] = [
   { version: 1, sql: `
     CREATE TABLE customers (customer_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, created_at TEXT NOT NULL) STRICT;
@@ -200,6 +200,105 @@ const migrations: readonly Migration[] = [
     ) STRICT;
     CREATE INDEX webhook_deliveries_recent_idx ON webhook_deliveries(subscription_id, created_at);
   ` },
+  /* LRU retention (docs/lru-retention/lru-retention-proposal.md): recency,
+   * disposition, archiving/archived dump phases, symbol serving state,
+   * identity index, linkage status, and completion receipts. Existing objects
+   * receive a seed last-use from first local observation; available dumps
+   * default to Work needed; explicit purge_at values are preserved verbatim. */
+  { version: 12, apply(database) {
+    const tables = new Set((database.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>).map(row => row.name));
+    if (tables.has("dumps")) {
+      database.exec(`
+    CREATE TABLE dumps_rebuilt (
+      dump_id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(case_id),
+      phase TEXT NOT NULL CHECK (phase IN ('receiving','sealed','quarantined','available','rejected','archiving','archived','deleting','deleted')),
+      blob_state TEXT NOT NULL CHECK (blob_state IN ('staging','vault','none')), original_name TEXT NOT NULL,
+      byte_size TEXT, sha256 TEXT, validation TEXT NOT NULL CHECK (validation IN ('not-checked','valid','invalid','transfer-failed')),
+      coverage TEXT CHECK (coverage IS NULL OR coverage IN ('partial','full-memory-declared','unknown')),
+      downloadable INTEGER NOT NULL CHECK (downloadable IN (0,1)), inspection_error TEXT, inspection_facts_json TEXT,
+      received_at TEXT NOT NULL, available_at TEXT, purged_at TEXT, purge_at TEXT,
+      last_used_at TEXT, last_used_reason TEXT CHECK (last_used_reason IS NULL OR last_used_reason IN ('seed','download','analysis','release','restore','reuse','pdb_reference')),
+      disposition TEXT CHECK (disposition IS NULL OR disposition IN ('work_needed','released')),
+      archive_trigger TEXT CHECK (archive_trigger IS NULL OR archive_trigger IN ('deadline','lru','operator')),
+      archive_retry_at TEXT, archive_attempts INTEGER NOT NULL DEFAULT 0 CHECK (archive_attempts >= 0),
+      archived_at TEXT
+    ) STRICT;
+    INSERT INTO dumps_rebuilt(dump_id, case_id, phase, blob_state, original_name, byte_size, sha256, validation, coverage, downloadable, inspection_error, inspection_facts_json, received_at, available_at, purged_at, purge_at, last_used_at, last_used_reason, disposition, archive_trigger, archive_retry_at, archive_attempts, archived_at)
+      SELECT dump_id, case_id, phase, blob_state, original_name, byte_size, sha256, validation, coverage, downloadable, inspection_error, inspection_facts_json, received_at, available_at, purged_at, purge_at, NULL, NULL, NULL, NULL, NULL, 0, NULL FROM dumps;
+    DROP TABLE dumps;
+    ALTER TABLE dumps_rebuilt RENAME TO dumps;
+    CREATE TRIGGER dumps_case_immutable BEFORE UPDATE OF case_id ON dumps WHEN OLD.case_id <> NEW.case_id BEGIN SELECT RAISE(ABORT, 'dump case association is immutable'); END;
+    CREATE INDEX dumps_case_idx ON dumps(case_id);
+    CREATE INDEX dumps_purge_due_idx ON dumps(purge_at, phase);
+    CREATE INDEX dumps_received_idx ON dumps(received_at, dump_id);
+    CREATE INDEX dumps_sha256_idx ON dumps(sha256);
+    CREATE INDEX dumps_lru_idx ON dumps(phase, last_used_at, dump_id);
+    UPDATE dumps SET last_used_at = COALESCE(available_at, received_at), last_used_reason = 'seed'
+      WHERE last_used_at IS NULL AND phase IN ('available','rejected') AND blob_state = 'vault';
+    UPDATE dumps SET disposition = 'work_needed' WHERE phase = 'available' AND disposition IS NULL;
+      `);
+    }
+    if (tables.has("symbol_artifacts")) {
+      database.exec(`
+    ALTER TABLE symbol_artifacts ADD COLUMN last_used_at TEXT;
+    ALTER TABLE symbol_artifacts ADD COLUMN last_used_reason TEXT;
+    ALTER TABLE symbol_artifacts ADD COLUMN serving_state TEXT NOT NULL DEFAULT 'live' CHECK (serving_state IN ('live','archiving','archived'));
+    ALTER TABLE symbol_artifacts ADD COLUMN archive_trigger TEXT;
+    ALTER TABLE symbol_artifacts ADD COLUMN archive_retry_at TEXT;
+    ALTER TABLE symbol_artifacts ADD COLUMN archive_attempts INTEGER NOT NULL DEFAULT 0 CHECK (archive_attempts >= 0);
+    ALTER TABLE symbol_artifacts ADD COLUMN archived_at TEXT;
+    UPDATE symbol_artifacts SET last_used_at = created_at, last_used_reason = 'seed' WHERE last_used_at IS NULL;
+    CREATE INDEX symbol_artifacts_lru_idx ON symbol_artifacts(kind, serving_state, last_used_at, artifact_id);
+      `);
+    }
+    if (tables.has("dumps")) {
+      database.exec(`
+    CREATE TABLE dump_pdb_refs (
+      dump_id TEXT NOT NULL REFERENCES dumps(dump_id),
+      debug_file TEXT NOT NULL,
+      debug_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (debug_file, debug_id, dump_id)
+    ) STRICT;
+    CREATE INDEX dump_pdb_refs_dump_idx ON dump_pdb_refs(dump_id);
+    CREATE INDEX dump_pdb_refs_identity_idx ON dump_pdb_refs(debug_file, debug_id);
+
+    CREATE TABLE dump_linkage (
+      dump_id TEXT PRIMARY KEY REFERENCES dumps(dump_id),
+      status TEXT NOT NULL CHECK (status IN ('pending','ready','uncertain','unindexed','no_identity')),
+      detail TEXT,
+      updated_at TEXT NOT NULL
+    ) STRICT;
+      `);
+    }
+    database.exec(`
+    CREATE TABLE archive_receipts (
+      receipt_id TEXT PRIMARY KEY,
+      object_kind TEXT NOT NULL CHECK (object_kind IN ('dump','pdb')),
+      object_id TEXT NOT NULL,
+      completed_at TEXT NOT NULL,
+      trigger TEXT NOT NULL CHECK (trigger IN ('deadline','lru','operator')),
+      report_count INTEGER,
+      reference_count INTEGER
+    ) STRICT;
+    CREATE INDEX archive_receipts_object_idx ON archive_receipts(object_kind, object_id, completed_at);
+
+    CREATE TABLE retention_pass (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      occurred_at TEXT NOT NULL,
+      report_json TEXT NOT NULL
+    ) STRICT;
+
+    CREATE TABLE retention_alarms (
+      alarm_id TEXT PRIMARY KEY,
+      occurred_at TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      object_id TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      resolved_at TEXT
+    ) STRICT;
+    `);
+  } },
 ];
 /**
  * Applies pending migrations in ascending version order, each inside its own
@@ -222,7 +321,9 @@ export function applyMigrations(database: Database.Database, throughVersion: num
   try {
     for (const migration of pending) {
       database.transaction(() => {
-        database.exec(migration.sql);
+        if (migration.apply !== undefined) migration.apply(database);
+        else if (migration.sql !== undefined) database.exec(migration.sql);
+        else throw new DumpLedgerError("integrity_failure", `migration ${migration.version} has no body`);
         database.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(migration.version, new Date().toISOString());
       })();
     }

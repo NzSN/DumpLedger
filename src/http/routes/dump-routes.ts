@@ -1,12 +1,14 @@
 import type { FastifyInstance } from "fastify";
 
 import {
+  decodeDispositionRequest,
   decodeRetentionRequest,
+  encodeDispositionResponse,
   encodeDumpDetailResponse,
   encodeRetentionResponse,
 } from "@dump-ledger/http-contracts";
 import { userActor } from "../../auth/sessions.js";
-import { authorizeSessionOrAnalyzer, contractErrorFor, decodeJsonRequest, jsonRequireMutation, requestActor, sendError } from "../contracts/json.js";
+import { authorizeSessionOrAnalyzer, authorizeSessionOrAnalyzerMutation, contractErrorFor, decodeJsonRequest, jsonRequireMutation, requestActor, sendError } from "../contracts/json.js";
 import type { RouteContext } from "./common.js";
 
 const RETENTION_DAY_MS = 24 * 60 * 60 * 1_000;
@@ -61,6 +63,12 @@ export function registerDumpRoutes(server: FastifyInstance, ctx: RouteContext): 
     if (etag !== undefined && ifNoneMatchMatches(request.headers["if-none-match"], etag)) {
       return reply.code(304).header("ETag", etag).send();
     }
+    if (request.method === "HEAD") {
+      if (detail === undefined || detail.phase !== "available" || !detail.downloadable) return sendError(reply, "not_found");
+      if (etag !== undefined) reply.header("ETag", etag);
+      if (detail.byteSize !== null) reply.header("Content-Length", detail.byteSize.toString());
+      return reply.code(200).type("application/octet-stream").send();
+    }
     const actor = requestActor(request, options.sessions, { kind: "service", label: "analyzer" });
     const download = options.application.usingActor(actor, () => options.application.openDownload(request.params.dumpId));
     if (download === undefined || download.phase !== "available") return sendError(reply, "not_found");
@@ -80,13 +88,42 @@ export function registerDumpRoutes(server: FastifyInstance, ctx: RouteContext): 
     if (!decoded.ok) return sendError(reply, "invalid_request");
     const serverTime = now();
     if (!Number.isSafeInteger(serverTime) || serverTime < 0) return sendError(reply, "storage_unavailable");
-    const purgeDate = new Date(serverTime + decoded.value.days * RETENTION_DAY_MS);
-    if (!Number.isFinite(purgeDate.getTime())) return sendError(reply, "storage_unavailable");
-    const purgeAt = purgeDate.toISOString();
+    const purgeAt = decoded.value.days === null ? null : new Date(serverTime + decoded.value.days * RETENTION_DAY_MS).toISOString();
+    if (purgeAt !== null && !Number.isFinite(Date.parse(purgeAt))) return sendError(reply, "storage_unavailable");
     const result = options.application.usingActor(userActor(session), () => options.application.setRetention(request.params.dumpId, purgeAt));
     if (!result.ok) return sendError(reply, contractErrorFor(result.code));
     return reply
       .type("application/json; charset=utf-8")
       .send(encodeRetentionResponse({ dump: { dumpId: request.params.dumpId, purgeAt } }));
+  });
+
+  server.post<{ Params: { dumpId: string } }>("/api/v1/dumps/:dumpId/disposition", async (request, reply) => {
+    const decoded = decodeJsonRequest(request, decodeDispositionRequest);
+    if (!decoded.ok) return sendError(reply, "invalid_request");
+    if (decoded.value.disposition === "released") {
+      const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "retention.manage" });
+      if (session === undefined) return reply;
+      const result = options.application.usingActor(userActor(session), () => options.application.setDumpDisposition(request.params.dumpId, "released"));
+      if (!result.ok) return sendError(reply, contractErrorFor(result.code));
+      return reply.type("application/json; charset=utf-8").send(encodeDispositionResponse({
+        dump: { dumpId: request.params.dumpId, disposition: "released", purgeAt: result.purgeAt ?? null },
+      }));
+    }
+    const channel = authorizeSessionOrAnalyzerMutation(request, reply, options, "analysis.write");
+    if (channel === undefined) return reply;
+    const actor = requestActor(request, options.sessions, { kind: "service", label: "analyzer" });
+    const result = options.application.usingActor(actor, () => options.application.setDumpDisposition(request.params.dumpId, "work_needed"));
+    if (!result.ok) return sendError(reply, contractErrorFor(result.code));
+    return reply.type("application/json; charset=utf-8").send(encodeDispositionResponse({
+      dump: { dumpId: request.params.dumpId, disposition: "work_needed", purgeAt: result.purgeAt ?? null },
+    }));
+  });
+
+  server.post<{ Params: { dumpId: string } }>("/api/v1/dumps/:dumpId/restore", async (request, reply) => {
+    const session = jsonRequireMutation(request, reply, options.sessions, options.allowedOrigins, { permission: "retention.manage" });
+    if (session === undefined) return reply;
+    const result = options.application.usingActor(userActor(session), () => options.application.restoreDump(request.params.dumpId));
+    if (!result.ok) return sendError(reply, contractErrorFor(result.code));
+    return reply.code(204).send();
   });
 }

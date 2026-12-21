@@ -59,13 +59,13 @@ test("migration 5 preserves version-4 module and artifact rows and admits the EX
     assert.deepEqual(
       database.prepare("SELECT * FROM symbol_artifacts ORDER BY artifact_id").all(),
       [
-        { artifact_id: "symbol_A", module_id: "module_A", kind: "pdb", byte_size: "2147483648", sha256: SHA256, created_at: NOW },
-        { artifact_id: "symbol_B", module_id: "module_B", kind: "pdb", byte_size: "1024", sha256: SHA256, created_at: NOW },
+        { artifact_id: "symbol_A", module_id: "module_A", kind: "pdb", byte_size: "2147483648", sha256: SHA256, created_at: NOW, last_used_at: NOW, last_used_reason: "seed", serving_state: "live", archive_trigger: null, archive_retry_at: null, archive_attempts: 0, archived_at: null },
+        { artifact_id: "symbol_B", module_id: "module_B", kind: "pdb", byte_size: "1024", sha256: SHA256, created_at: NOW, last_used_at: NOW, last_used_reason: "seed", serving_state: "live", archive_trigger: null, archive_retry_at: null, archive_attempts: 0, archived_at: null },
       ],
     );
     assert.deepEqual(
       (database.prepare("SELECT version FROM schema_migrations ORDER BY version").all() as Array<{ version: number }>).map(row => row.version),
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     );
 
     // The rebuilt shape admits a code identity: an EXE module carries NULL
@@ -173,4 +173,21 @@ test("migration 9 preserves compact reports, enforces detail bounds, and cascade
     db.prepare("DELETE FROM dump_analyses WHERE analysis_id='analysis_A'").run();
     assert.deepEqual(db.prepare("SELECT * FROM analysis_details").all(), []); assert.deepEqual(db.pragma("foreign_key_check"), []);
   } finally { db.close(); }
+});
+
+test("migration 12 seeds recency and defaults available dumps to work needed", () => {
+  const database = new BetterSqlite3(":memory:");
+  try {
+    database.pragma("foreign_keys = ON");
+    applyMigrations(database, 11);
+    database.prepare("INSERT INTO customers(customer_id, display_name, created_at, customer_no) VALUES (?, ?, ?, ?)").run("00000000-0000-4000-8000-000000000001", "A", NOW, 1);
+    database.prepare("INSERT INTO cases(case_id, customer_id, title, status, created_at) VALUES (?, ?, ?, ?, ?)").run("case_AAAAAAAAAAAAAAAAAAAAAAAA", "00000000-0000-4000-8000-000000000001", "Crash", "new", NOW);
+    database.prepare("INSERT INTO dumps(dump_id, case_id, phase, blob_state, original_name, byte_size, sha256, validation, coverage, downloadable, inspection_error, inspection_facts_json, received_at, available_at, purged_at, purge_at) VALUES (?, ?, 'available', 'vault', 'x.dmp', '4', ?, 'valid', 'partial', 1, NULL, NULL, ?, ?, NULL, ?)").run("dump_AAAAAAAAAAAAAAAAAAAAAAAA", "case_AAAAAAAAAAAAAAAAAAAAAAAA", SHA256, NOW, "2026-09-05T00:00:00.000Z", "2026-12-01T00:00:00.000Z");
+    applyMigrations(database);
+    const row = database.prepare("SELECT phase, last_used_at, last_used_reason, disposition, purge_at FROM dumps WHERE dump_id = ?").get("dump_AAAAAAAAAAAAAAAAAAAAAAAA") as Record<string, unknown>;
+    assert.deepEqual(row, { phase: "available", last_used_at: "2026-09-05T00:00:00.000Z", last_used_reason: "seed", disposition: "work_needed", purge_at: "2026-12-01T00:00:00.000Z" });
+    assert.match((database.prepare("SELECT sql FROM sqlite_master WHERE name = 'dumps'").get() as { sql: string }).sql, /archiving/);
+  } finally {
+    database.close();
+  }
 });

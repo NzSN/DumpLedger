@@ -375,18 +375,22 @@ describe("migration 8 (dump_analyses)", () => {
         // customer_no is the one additive exception: migration 10 backfills it
         // into pre-existing customer rows, so the comparison strips it and the
         // backfill is asserted separately below.
-        const stripCustomerNo = (table: string, row: unknown): unknown =>
-          table === "customers" && typeof row === "object" && row !== null
-            ? Object.fromEntries(Object.entries(row as Record<string, unknown>).filter(([key]) => key !== "customer_no"))
+        const STRIP: Readonly<Record<string, readonly string[]>> = {
+          customers: ["customer_no"],
+          dumps: ["last_used_at", "last_used_reason", "disposition", "archive_trigger", "archive_retry_at", "archive_attempts", "archived_at"],
+        };
+        const stripAdditive = (table: string, row: unknown): unknown =>
+          typeof row === "object" && row !== null && table in STRIP
+            ? Object.fromEntries(Object.entries(row as Record<string, unknown>).filter(([key]) => !STRIP[table]!.includes(key)))
             : row;
         const seedRows = (): ReadonlyArray<{ readonly table: string; readonly rows: readonly unknown[] }> =>
-          tables.map(table => ({ table, rows: database.prepare(`SELECT * FROM ${table} ORDER BY 1`).all().map(row => stripCustomerNo(table, row)) }));
+          tables.map(table => ({ table, rows: database.prepare(`SELECT * FROM ${table} ORDER BY 1`).all().map(row => stripAdditive(table, row)) }));
         const before = seedRows();
         assert.deepEqual(versionList(database), [1, 2, 3, 4, 5, 6, 7]);
 
         applyMigrations(database);
 
-        assert.deepEqual(versionList(database), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+        assert.deepEqual(versionList(database), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
         assert.deepEqual(seedRows(), before, "prior rows survive migrations 8-10 unchanged");
         assert.equal(
           (database.prepare("SELECT customer_no FROM customers WHERE customer_id = ?").get(CUSTOMER_ID) as { customer_no: number }).customer_no,

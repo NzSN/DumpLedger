@@ -1,6 +1,6 @@
 export const TokenStates = ["issued", "consumed", "revoked", "expired"] as const;
 export type TokenState = (typeof TokenStates)[number];
-export const DumpPhases = ["receiving", "sealed", "quarantined", "available", "rejected", "deleting", "deleted"] as const;
+export const DumpPhases = ["receiving", "sealed", "quarantined", "available", "rejected", "archiving", "archived", "deleting", "deleted"] as const;
 export type DumpPhase = (typeof DumpPhases)[number];
 export const BlobStates = ["staging", "vault", "none"] as const;
 export type BlobState = (typeof BlobStates)[number];
